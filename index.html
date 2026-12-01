@@ -3,87 +3,168 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Tic-Tac-Toe | Vaibhav Games</title>
-  <link rel="stylesheet" href="styles.css">
+  <title>Vaibhav Games | Browser Arcade</title>
+  <link rel="stylesheet" href="site.css">
+  <style>
+    .hub {
+      width: 100%;
+      max-width: 880px;
+      display: flex;
+      flex-direction: column;
+      gap: 28px;
+    }
+
+    .hero {
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .hero-badge {
+      font-size: 0.76rem;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--accent);
+      background: rgba(56, 189, 248, 0.12);
+      border: 1px solid rgba(56, 189, 248, 0.28);
+      padding: 5px 12px;
+      border-radius: 999px;
+    }
+
+    .hero h1 {
+      margin: 0;
+      font-size: clamp(2rem, 5vw, 2.9rem);
+      font-weight: 800;
+      letter-spacing: -0.03em;
+    }
+
+    .hero p {
+      margin: 0;
+      max-width: 520px;
+      color: var(--text-muted);
+      font-size: 1rem;
+      line-height: 1.55;
+    }
+
+    .games-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 18px;
+    }
+
+    .game-card {
+      background: rgba(30, 41, 59, 0.85);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      box-shadow: 0 20px 50px rgba(2, 6, 23, 0.45);
+      transition: transform var(--transition), border-color var(--transition), box-shadow var(--transition);
+    }
+
+    .game-card:hover {
+      transform: translateY(-3px);
+      border-color: rgba(56, 189, 248, 0.45);
+      box-shadow: 0 24px 60px rgba(2, 6, 23, 0.65);
+    }
+
+    .game-icon {
+      width: 56px;
+      height: 56px;
+      border-radius: 16px;
+      background: rgba(15, 23, 42, 0.7);
+      border: 1px solid var(--border);
+      display: grid;
+      place-items: center;
+      font-size: 1.8rem;
+    }
+
+    .game-card h2 {
+      margin: 0;
+      font-size: 1.35rem;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+    }
+
+    .game-card p {
+      margin: 0;
+      color: var(--text-muted);
+      font-size: 0.94rem;
+      line-height: 1.5;
+      flex: 1;
+    }
+
+    .game-tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .tag {
+      font-size: 0.75rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      background: rgba(15, 23, 42, 0.6);
+      border: 1px solid var(--border);
+      padding: 4px 9px;
+      border-radius: 999px;
+    }
+  </style>
 </head>
 <body>
-  <div class="app">
-    <header class="header">
-      <div class="brand">
-        <span class="brand-badge">Vaibhav Games</span>
-        <h1>Tic-Tac-Toe</h1>
+  <nav class="site-nav" aria-label="Main navigation">
+    <div class="site-nav-inner">
+      <a class="site-brand" href="./">
+        <span class="site-brand-dot" aria-hidden="true"></span>
+        <span>Vaibhav Games</span>
+      </a>
+      <div class="site-links">
+        <a class="nav-link active" href="./" aria-current="page">Home</a>
+        <a class="nav-link" href="chess/">Chess</a>
+        <a class="nav-link" href="tic-tac-toe/">Tic-Tac-Toe</a>
       </div>
-      <button id="sound-toggle" class="icon-btn" type="button" aria-label="Toggle sound effects" aria-pressed="true" title="Sound On">
-        <span id="sound-icon" aria-hidden="true">🔊</span>
-      </button>
-    </header>
-
-    <section class="controls" aria-label="Game settings">
-      <div class="control-group">
-        <span class="control-label">Mode</span>
-        <div class="segmented" role="group" aria-label="Game mode">
-          <button type="button" class="seg-btn active" data-mode="ai" aria-pressed="true">vs AI</button>
-          <button type="button" class="seg-btn" data-mode="pvp" aria-pressed="false">2 Players</button>
-        </div>
-      </div>
-
-      <div class="control-group" id="difficulty-group">
-        <span class="control-label">Difficulty</span>
-        <div class="segmented" role="group" aria-label="AI difficulty">
-          <button type="button" class="seg-btn" data-difficulty="easy" aria-pressed="false">Easy</button>
-          <button type="button" class="seg-btn active" data-difficulty="medium" aria-pressed="true">Medium</button>
-          <button type="button" class="seg-btn" data-difficulty="hard" aria-pressed="false">Unbeatable</button>
-        </div>
-      </div>
-
-      <div class="control-group" id="symbol-group">
-        <span class="control-label">Play as</span>
-        <div class="segmented" role="group" aria-label="Choose your mark">
-          <button type="button" class="seg-btn active" data-symbol="X" aria-pressed="true">X (First)</button>
-          <button type="button" class="seg-btn" data-symbol="O" aria-pressed="false">O (Second)</button>
-        </div>
-      </div>
-    </section>
-
-    <section class="scoreboard" aria-label="Scoreboard">
-      <div class="score-card score-x">
-        <span class="score-label" id="label-x">Player X</span>
-        <strong class="score-value" id="score-x">0</strong>
-      </div>
-      <div class="score-card score-draw">
-        <span class="score-label">Draws</span>
-        <strong class="score-value" id="score-draw">0</strong>
-      </div>
-      <div class="score-card score-o">
-        <span class="score-label" id="label-o">AI (O)</span>
-        <strong class="score-value" id="score-o">0</strong>
-      </div>
-    </section>
-
-    <div class="status-bar" id="status" role="status" aria-live="polite">
-      Your turn (<span class="mark-x">X</span>)
     </div>
+  </nav>
 
-    <main class="board-wrapper">
-      <div class="board" id="board" role="grid" aria-label="Tic-Tac-Toe board">
-        <button type="button" class="cell" data-index="0" aria-label="Row 1, Column 1, empty"></button>
-        <button type="button" class="cell" data-index="1" aria-label="Row 1, Column 2, empty"></button>
-        <button type="button" class="cell" data-index="2" aria-label="Row 1, Column 3, empty"></button>
-        <button type="button" class="cell" data-index="3" aria-label="Row 2, Column 1, empty"></button>
-        <button type="button" class="cell" data-index="4" aria-label="Row 2, Column 2, empty"></button>
-        <button type="button" class="cell" data-index="5" aria-label="Row 2, Column 3, empty"></button>
-        <button type="button" class="cell" data-index="6" aria-label="Row 3, Column 1, empty"></button>
-        <button type="button" class="cell" data-index="7" aria-label="Row 3, Column 2, empty"></button>
-        <button type="button" class="cell" data-index="8" aria-label="Row 3, Column 3, empty"></button>
+  <main class="page-main">
+    <section class="hub" aria-label="Available games">
+      <header class="hero">
+        <span class="hero-badge">Classic Strategy Arcade</span>
+        <h1>Play Classic Board Games</h1>
+        <p>Challenge the built-in AI or play locally with a friend directly in your browser.</p>
+      </header>
+
+      <div class="games-grid">
+        <article class="game-card">
+          <div class="game-icon" aria-hidden="true">♞</div>
+          <h2>Chess</h2>
+          <p>Full standard chess with legal move hints, castling, en passant, pawn promotion, move history, undo, and a 3-level tactical AI.</p>
+          <div class="game-tags">
+            <span class="tag">vs AI (3 Levels)</span>
+            <span class="tag">2 Players</span>
+            <span class="tag">Full Rules</span>
+          </div>
+          <a class="btn btn-primary" href="chess/">Play Chess</a>
+        </article>
+
+        <article class="game-card">
+          <div class="game-icon" aria-hidden="true">✕◯</div>
+          <h2>Tic-Tac-Toe</h2>
+          <p>Fast, responsive 3×3 strategy with Easy, Medium, and Unbeatable Minimax AI, scoreboard tracking, and sound effects.</p>
+          <div class="game-tags">
+            <span class="tag">Unbeatable AI</span>
+            <span class="tag">2 Players</span>
+            <span class="tag">Scoreboard</span>
+          </div>
+          <a class="btn btn-primary" href="tic-tac-toe/">Play Tic-Tac-Toe</a>
+        </article>
       </div>
-    </main>
-
-    <footer class="actions">
-      <button type="button" id="new-round-btn" class="btn btn-primary">New Round</button>
-      <button type="button" id="reset-scores-btn" class="btn btn-secondary">Reset Scores</button>
-    </footer>
-  </div>
-
-  <script src="script.js"></script>
+    </section>
+  </main>
 </body>
 </html>

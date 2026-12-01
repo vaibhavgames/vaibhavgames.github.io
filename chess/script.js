@@ -1,0 +1,570 @@
+(function () {
+  "use strict";
+
+  const Engine = window.ChessEngine;
+
+  // Crisp Staunton-style SVG paths (45x45 viewBox) for reliable cross-OS rendering.
+  function pieceSvg(color, type) {
+    const fill = color === "w" ? "#f8fafc" : "#0f172a";
+    const stroke = color === "w" ? "#0f172a" : "#cbd5e1";
+    const innerStroke = color === "w" ? "#0f172a" : "#e2e8f0";
+
+    const shapes = {
+      P: `<path d="M22.5 9c-2.21 0-4 1.79-4 4 0 .89.29 1.71.78 2.38C17.33 16.5 16 18.59 16 21c0 2.03.94 3.84 2.41 5.03-3 1.06-7.41 5.55-7.41 13.47h23c0-7.92-4.41-12.41-7.41-13.47 1.47-1.19 2.41-3 2.41-5.03 0-2.41-1.33-4.5-3.28-5.62.49-.67.78-1.49.78-2.38 0-2.21-1.79-4-4-4z" fill="${fill}" stroke="${stroke}" stroke-width="1.7" stroke-linecap="round"/>`,
+      R: `<g fill="${fill}" stroke="${stroke}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M9 39h27v-3H9v3zM12 36v-4h21v4H12zM11 14V9h4v2h5V9h5v2h5V9h4v5"/>
+            <path d="M34 14l-3 3H14l-3-3"/>
+            <path d="M31 17v12.5H14V17"/>
+            <path d="M31 29.5l1.5 2.5h-20l1.5-2.5"/>
+            <path d="M11 14h23" fill="none" stroke="${innerStroke}"/>
+          </g>`,
+      N: `<g fill="${fill}" stroke="${stroke}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M22 10c10.5 1 16.5 8 16 29H15c0-9 10-6.5 8-21"/>
+            <path d="M24 18c.38 2.91-5.55 7.37-8 9-3 2-2.82 4.34-5 4-1.042-.94 1.41-3.04 0-3-1 0 .19 1.23-1 2-1 0-4.003 1-4-4 0-2 6-12 6-12s1.89-1.9 2-3.5c-.73-.994-.5-2-.5-3 1-1 3 2.5 3 2.5h2s.78-1.992 2.5-3c1 0 1 3 1 3"/>
+            <circle cx="15" cy="15.5" r="0.8" fill="${innerStroke}" stroke="none"/>
+          </g>`,
+      B: `<g fill="${fill}" stroke="${stroke}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M9 36c3.39-.97 10.11.43 13.5-2 3.39 2.43 10.11 1.03 13.5 2 0 0 1.65.54 3 2-.68.97-1.65.99-3 .5-3.39-.97-10.11.46-13.5-1-3.39 1.46-10.11.03-13.5 1-1.354.49-2.323.47-3-.5 1.354-1.94 3-2 3-2z"/>
+            <path d="M15 32c2.5 2.5 12.5 2.5 15 0 .5-1.5 0-2 0-2 0-2.5-2.5-4-2.5-4 5.5-1.5 6-11.5-5-15.5-11 4-10.5 14-5 15.5 0 0-2.5 1.5-2.5 4 0 0-.5.5 0 2z"/>
+            <circle cx="22.5" cy="8" r="2.5"/>
+            <path d="M17.5 26h10M15 30h15m-7.5-14.5v5M20 18h5" fill="none" stroke="${innerStroke}"/>
+          </g>`,
+      Q: `<g fill="${fill}" stroke="${stroke}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="6" cy="12" r="2.5"/>
+            <circle cx="14" cy="9" r="2.5"/>
+            <circle cx="22.5" cy="8" r="2.5"/>
+            <circle cx="31" cy="9" r="2.5"/>
+            <circle cx="39" cy="12" r="2.5"/>
+            <path d="M9 26c8.5-1.5 21-1.5 27 0l2-12-7 11V11l-5.5 13.5-3-15-3 15-5.5-13.5V25L7 14l2 12z"/>
+            <path d="M9 26c0 2 1.5 2 2.5 4 1 1.5 1 1 .5 3.5-1.5 1-1.5 2.5-1.5 2.5-1.5 1.5.5 2.5.5 2.5 6.5 1 16.5 1 23 0 0 0 1.5-1 0-2.5 0 0 .5-1.5-1-2.5-.5-2.5-.5-2 .5-3.5 1-2 2.5-2 2.5-4-8.5-1.5-18.5-1.5-27 0z"/>
+          </g>`,
+      K: `<g fill="${fill}" stroke="${stroke}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M22.5 11.63V6M20 8h5" fill="none" stroke="${stroke}" stroke-width="1.8"/>
+            <path d="M22.5 25s4.5-7.5 3-10.5c0 0-1-2.5-3-2.5s-3 2.5-3 2.5c-1.5 3 3 10.5 3 10.5"/>
+            <path d="M11.5 37c5.5 3.5 15.5 3.5 21 0v-7s9-4.5 6-10.5c-4-6.5-13.5-3.5-16 4V27v-3.5c-3.5-7.5-13-10.5-16-4-3 6 5 10 5 10V37z"/>
+            <path d="M11.5 30c5.5-3 15.5-3 21 0m-21 3.5c5.5-3 15.5-3 21 0m-21 3.5c5.5-3 15.5-3 21 0" fill="none" stroke="${innerStroke}"/>
+          </g>`,
+    };
+
+    return `<svg viewBox="0 0 45 45" aria-hidden="true">${shapes[type] || ""}</svg>`;
+  }
+
+  const PIECE_SORT_ORDER = { Q: 0, R: 1, B: 2, N: 3, P: 4 };
+  const MATERIAL_POINTS = { P: 1, N: 3, B: 3, R: 5, Q: 9 };
+
+  const state = {
+    game: Engine.createGame(),
+    mode: "ai", // "ai" | "pvp"
+    difficulty: "medium", // "easy" | "medium" | "hard"
+    humanColor: "w", // "w" | "b"
+    flipped: false,
+    selectedSquare: null,
+    legalMovesForSelected: [],
+    pendingPromotion: null, // { from, to, moves }
+    isAiThinking: false,
+    aiTimerId: null,
+    soundEnabled: true,
+    audioCtx: null,
+    dragFrom: null,
+  };
+
+  const boardEl = document.getElementById("board");
+  const statusEl = document.getElementById("status");
+  const moveListEl = document.getElementById("move-list");
+  const moveCountEl = document.getElementById("move-count");
+  const topNameEl = document.getElementById("top-name");
+  const bottomNameEl = document.getElementById("bottom-name");
+  const topSwatchEl = document.getElementById("top-swatch");
+  const bottomSwatchEl = document.getElementById("bottom-swatch");
+  const topCapturedEl = document.getElementById("top-captured");
+  const bottomCapturedEl = document.getElementById("bottom-captured");
+  const difficultyGroup = document.getElementById("difficulty-group");
+  const colorGroup = document.getElementById("color-group");
+  const undoBtn = document.getElementById("undo-btn");
+  const flipBtn = document.getElementById("flip-btn");
+  const newGameBtn = document.getElementById("new-game-btn");
+  const soundToggleBtn = document.getElementById("sound-toggle");
+  const soundIconEl = document.getElementById("sound-icon");
+  const promoModal = document.getElementById("promo-modal");
+  const promoChoicesEl = document.getElementById("promo-choices");
+
+  function playTone(freq, duration, type = "sine", delay = 0) {
+    if (!state.soundEnabled) return;
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    if (!state.audioCtx) state.audioCtx = new AudioCtx();
+    if (state.audioCtx.state === "suspended") {
+      state.audioCtx.resume().catch(() => {});
+    }
+
+    const start = state.audioCtx.currentTime + delay;
+    const osc = state.audioCtx.createOscillator();
+    const gain = state.audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, start);
+    gain.gain.setValueAtTime(0.08, start);
+    gain.gain.exponentialRampToValueAtTime(0.001, start + duration);
+    osc.connect(gain);
+    gain.connect(state.audioCtx.destination);
+    osc.start(start);
+    osc.stop(start + duration);
+  }
+
+  function playSoundForMove(entry) {
+    if (state.game.status === "checkmate") {
+      playTone(523.25, 0.12, "sine", 0);
+      playTone(659.25, 0.12, "sine", 0.1);
+      playTone(783.99, 0.24, "sine", 0.2);
+      return;
+    }
+    if (state.game.status !== "playing") {
+      playTone(349.23, 0.14, "sine", 0);
+      playTone(293.66, 0.2, "sine", 0.12);
+      return;
+    }
+    if (state.game.inCheck) {
+      playTone(620, 0.11, "triangle", 0);
+      playTone(780, 0.12, "triangle", 0.08);
+      return;
+    }
+    if (entry.move.captured) {
+      playTone(280, 0.09, "triangle", 0);
+      return;
+    }
+    if (entry.move.isCastle) {
+      playTone(420, 0.08, "sine", 0);
+      playTone(520, 0.09, "sine", 0.07);
+      return;
+    }
+    playTone(390, 0.06, "sine", 0);
+  }
+
+  function getAiColor() {
+    return state.humanColor === "w" ? "b" : "w";
+  }
+
+  function canHumanAct() {
+    if (state.game.status !== "playing" || state.isAiThinking || state.pendingPromotion) {
+      return false;
+    }
+    if (state.mode === "ai" && state.game.turn !== state.humanColor) {
+      return false;
+    }
+    return true;
+  }
+
+  function clearSelection() {
+    state.selectedSquare = null;
+    state.legalMovesForSelected = [];
+  }
+
+  function renderPlayersAndCaptured() {
+    const topColor = state.flipped ? "w" : "b";
+    const bottomColor = state.flipped ? "b" : "w";
+
+    const labelFor = (color) => {
+      const name = color === "w" ? "White" : "Black";
+      if (state.mode === "ai") {
+        return color === state.humanColor ? `You (${name})` : `AI (${name})`;
+      }
+      return `Player (${name})`;
+    };
+
+    topNameEl.textContent = labelFor(topColor);
+    bottomNameEl.textContent = labelFor(bottomColor);
+    topSwatchEl.className = `player-swatch ${topColor === "w" ? "swatch-white" : "swatch-black"}`;
+    bottomSwatchEl.className = `player-swatch ${bottomColor === "w" ? "swatch-white" : "swatch-black"}`;
+
+    const calcPoints = (arr) => arr.reduce((sum, t) => sum + (MATERIAL_POINTS[t] || 0), 0);
+    const wPts = calcPoints(state.game.captured.w);
+    const bPts = calcPoints(state.game.captured.b);
+
+    const renderCap = (el, sideColor) => {
+      const pieces = [...state.game.captured[sideColor]].sort(
+        (a, b) => PIECE_SORT_ORDER[a] - PIECE_SORT_ORDER[b]
+      );
+      const victimColor = sideColor === "w" ? "b" : "w";
+      const adv = sideColor === "w" ? wPts - bPts : bPts - wPts;
+
+      el.innerHTML = pieces
+        .map((t) => `<span class="captured-piece">${pieceSvg(victimColor, t)}</span>`)
+        .join("");
+      if (adv > 0) {
+        el.innerHTML += `<span class="adv-badge">+${adv}</span>`;
+      }
+    };
+
+    renderCap(topCapturedEl, topColor);
+    renderCap(bottomCapturedEl, bottomColor);
+  }
+
+  function renderStatus() {
+    const g = state.game;
+    statusEl.classList.remove("status-check", "status-win");
+
+    if (g.status === "checkmate") {
+      const winnerLabel = g.winner === "w" ? "White" : "Black";
+      statusEl.classList.add("status-win");
+      if (state.mode === "ai") {
+        statusEl.textContent =
+          g.winner === state.humanColor
+            ? `Checkmate — You win (${winnerLabel})!`
+            : `Checkmate — AI wins (${winnerLabel})!`;
+      } else {
+        statusEl.textContent = `Checkmate — ${winnerLabel} wins!`;
+      }
+      return;
+    }
+
+    if (g.status === "stalemate") {
+      statusEl.textContent = "Draw by stalemate";
+      return;
+    }
+    if (g.status === "draw_material") {
+      statusEl.textContent = "Draw — insufficient material";
+      return;
+    }
+    if (g.status === "draw_fifty") {
+      statusEl.textContent = "Draw by 50-move rule";
+      return;
+    }
+    if (g.status === "draw_repetition") {
+      statusEl.textContent = "Draw by threefold repetition";
+      return;
+    }
+
+    const turnName = g.turn === "w" ? "White" : "Black";
+    if (g.inCheck) {
+      statusEl.classList.add("status-check");
+    }
+
+    if (state.mode === "ai" && g.turn === getAiColor()) {
+      statusEl.textContent = g.inCheck
+        ? `AI (${turnName}) is in check...`
+        : `AI (${turnName}) is thinking...`;
+    } else {
+      statusEl.textContent = g.inCheck
+        ? `${turnName} to move — Check!`
+        : `${turnName} to move`;
+    }
+  }
+
+  function renderHistory() {
+    const hist = state.game.history;
+    moveCountEl.textContent = `${hist.length} ${hist.length === 1 ? "move" : "moves"}`;
+
+    if (hist.length === 0) {
+      moveListEl.innerHTML = `<li class="move-empty">No moves yet</li>`;
+      return;
+    }
+
+    const rows = [];
+    for (let i = 0; i < hist.length; i += 2) {
+      const moveNum = Math.floor(i / 2) + 1;
+      const whiteSan = hist[i]?.san || "";
+      const blackSan = hist[i + 1]?.san || "";
+      rows.push(
+        `<li class="move-row"><span class="move-num">${moveNum}.</span><span class="move-san">${whiteSan}</span><span class="move-san">${blackSan}</span></li>`
+      );
+    }
+    moveListEl.innerHTML = rows.join("");
+    moveListEl.scrollTop = moveListEl.scrollHeight;
+  }
+
+  function renderBoard() {
+    const g = state.game;
+    const lastEntry = g.history[g.history.length - 1] || null;
+    const lastFrom = lastEntry ? lastEntry.move.from : -1;
+    const lastTo = lastEntry ? lastEntry.move.to : -1;
+    const legalTargets = new Set(state.legalMovesForSelected.map((m) => m.to));
+    const humanTurn = canHumanAct();
+
+    boardEl.innerHTML = "";
+
+    for (let visualRow = 0; visualRow < 8; visualRow += 1) {
+      for (let visualCol = 0; visualCol < 8; visualCol += 1) {
+        const row = state.flipped ? 7 - visualRow : visualRow;
+        const col = state.flipped ? 7 - visualCol : visualCol;
+        const sq = Engine.coordsToSquare(row, col);
+        const piece = g.board[sq];
+        const isDark = (row + col) % 2 === 1;
+
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = `square ${isDark ? "dark" : "light"}`;
+        btn.dataset.square = String(sq);
+
+        const sqLabel = Engine.squareName(sq);
+        const pieceLabel = piece
+          ? `${piece.color === "w" ? "White" : "Black"} ${piece.type}`
+          : "empty";
+        btn.setAttribute("aria-label", `${sqLabel}, ${pieceLabel}`);
+
+        if (sq === state.selectedSquare) {
+          btn.classList.add("selected");
+        } else if (sq === lastFrom || sq === lastTo) {
+          btn.classList.add("last-move");
+        }
+
+        if (g.inCheck && piece && piece.type === "K" && piece.color === g.turn) {
+          btn.classList.add("in-check");
+        }
+
+        if (legalTargets.has(sq)) {
+          btn.classList.add(piece ? "legal-capture" : "legal-empty");
+        }
+
+        if (visualCol === 0) {
+          const rankSpan = document.createElement("span");
+          rankSpan.className = "coord-rank";
+          rankSpan.textContent = String(8 - row);
+          btn.appendChild(rankSpan);
+        }
+        if (visualRow === 7) {
+          const fileSpan = document.createElement("span");
+          fileSpan.className = "coord-file";
+          fileSpan.textContent = Engine.FILES[col];
+          btn.appendChild(fileSpan);
+        }
+
+        if (piece) {
+          const pieceWrap = document.createElement("div");
+          const movable = humanTurn && piece.color === g.turn;
+          pieceWrap.className = `piece${movable ? " movable" : ""}`;
+          pieceWrap.innerHTML = pieceSvg(piece.color, piece.type);
+          if (movable) {
+            pieceWrap.draggable = true;
+            pieceWrap.addEventListener("dragstart", (e) => {
+              state.dragFrom = sq;
+              selectSquare(sq);
+              if (e.dataTransfer) {
+                e.dataTransfer.effectAllowed = "move";
+                e.dataTransfer.setData("text/plain", String(sq));
+              }
+            });
+            pieceWrap.addEventListener("dragend", () => {
+              state.dragFrom = null;
+            });
+          }
+          btn.appendChild(pieceWrap);
+        }
+
+        btn.addEventListener("click", () => onSquareClick(sq));
+        btn.addEventListener("dragover", (e) => {
+          if (state.dragFrom !== null) {
+            e.preventDefault();
+          }
+        });
+        btn.addEventListener("drop", (e) => {
+          e.preventDefault();
+          if (state.dragFrom !== null) {
+            const fromSq = state.dragFrom;
+            state.dragFrom = null;
+            if (fromSq !== sq) {
+              attemptMove(fromSq, sq);
+            }
+          }
+        });
+
+        boardEl.appendChild(btn);
+      }
+    }
+  }
+
+  function renderControls() {
+    if (state.mode === "ai") {
+      difficultyGroup.classList.remove("hidden");
+      colorGroup.classList.remove("hidden");
+    } else {
+      difficultyGroup.classList.add("hidden");
+      colorGroup.classList.add("hidden");
+    }
+
+    const minUndo = state.mode === "ai" && state.game.turn === getAiColor() ? 1 : 1;
+    undoBtn.disabled = state.isAiThinking || state.game.history.length < minUndo;
+  }
+
+  function renderAll() {
+    renderBoard();
+    renderPlayersAndCaptured();
+    renderStatus();
+    renderHistory();
+    renderControls();
+  }
+
+  function executeMove(move) {
+    clearSelection();
+    const entry = Engine.makeMove(state.game, move, true);
+    playSoundForMove(entry);
+    renderAll();
+    scheduleAiIfNeeded();
+  }
+
+  function openPromotionPicker(moves) {
+    state.pendingPromotion = moves;
+    const color = state.game.turn;
+    promoChoicesEl.innerHTML = "";
+
+    for (const promoType of ["Q", "R", "B", "N"]) {
+      const move = moves.find((m) => m.promotion === promoType);
+      if (!move) continue;
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "promo-btn";
+      btn.setAttribute("aria-label", `Promote to ${promoType}`);
+      btn.innerHTML = pieceSvg(color, promoType);
+      btn.addEventListener("click", () => {
+        promoModal.classList.add("hidden");
+        state.pendingPromotion = null;
+        executeMove(move);
+      });
+      promoChoicesEl.appendChild(btn);
+    }
+
+    promoModal.classList.remove("hidden");
+  }
+
+  function selectSquare(sq) {
+    const piece = state.game.board[sq];
+    if (!piece || piece.color !== state.game.turn) return;
+    state.selectedSquare = sq;
+    state.legalMovesForSelected = Engine.getLegalMoves(state.game, sq);
+    renderBoard();
+  }
+
+  function attemptMove(fromSq, toSq) {
+    const matching = Engine.getLegalMoves(state.game, fromSq).filter((m) => m.to === toSq);
+    if (matching.length === 0) return false;
+
+    if (matching.length > 1 && matching[0].promotion) {
+      openPromotionPicker(matching);
+      return true;
+    }
+
+    executeMove(matching[0]);
+    return true;
+  }
+
+  function onSquareClick(sq) {
+    if (!canHumanAct()) return;
+
+    if (state.selectedSquare !== null) {
+      if (state.selectedSquare === sq) {
+        clearSelection();
+        renderBoard();
+        return;
+      }
+
+      if (attemptMove(state.selectedSquare, sq)) {
+        return;
+      }
+    }
+
+    const clickedPiece = state.game.board[sq];
+    if (clickedPiece && clickedPiece.color === state.game.turn) {
+      selectSquare(sq);
+    } else if (state.selectedSquare !== null) {
+      clearSelection();
+      renderBoard();
+    }
+  }
+
+  function scheduleAiIfNeeded() {
+    if (
+      state.mode !== "ai" ||
+      state.game.status !== "playing" ||
+      state.game.turn !== getAiColor()
+    ) {
+      state.isAiThinking = false;
+      renderControls();
+      return;
+    }
+
+    state.isAiThinking = true;
+    renderStatus();
+    renderControls();
+
+    clearTimeout(state.aiTimerId);
+    state.aiTimerId = setTimeout(() => {
+      state.isAiThinking = false;
+      const move = Engine.chooseAiMove(state.game, state.difficulty);
+      if (move) {
+        executeMove(move);
+      } else {
+        renderAll();
+      }
+    }, 240);
+  }
+
+  function startNewGame() {
+    clearTimeout(state.aiTimerId);
+    state.isAiThinking = false;
+    state.pendingPromotion = null;
+    promoModal.classList.add("hidden");
+    clearSelection();
+    state.game = Engine.createGame();
+    state.flipped = state.mode === "ai" && state.humanColor === "b";
+    renderAll();
+    scheduleAiIfNeeded();
+  }
+
+  function bindSegmented(selector, dataKey, stateKey, onChange) {
+    const buttons = Array.from(document.querySelectorAll(selector));
+    buttons.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const value = btn.dataset[dataKey];
+        if (state[stateKey] === value) return;
+        state[stateKey] = value;
+        buttons.forEach((other) => {
+          const active = other === btn;
+          other.classList.toggle("active", active);
+          other.setAttribute("aria-pressed", String(active));
+        });
+        onChange();
+      });
+    });
+  }
+
+  bindSegmented("[data-mode]", "mode", "mode", startNewGame);
+  bindSegmented("[data-difficulty]", "difficulty", "difficulty", () => {
+    if (state.game.history.length === 0) {
+      scheduleAiIfNeeded();
+    }
+  });
+  bindSegmented("[data-color]", "color", "humanColor", startNewGame);
+
+  undoBtn.addEventListener("click", () => {
+    if (state.isAiThinking || state.game.history.length === 0) return;
+    promoModal.classList.add("hidden");
+    state.pendingPromotion = null;
+    clearSelection();
+
+    if (state.mode === "ai") {
+      // Undo back to the human's turn.
+      Engine.undoMove(state.game);
+      if (state.game.turn !== state.humanColor && state.game.history.length > 0) {
+        Engine.undoMove(state.game);
+      }
+    } else {
+      Engine.undoMove(state.game);
+    }
+    renderAll();
+    scheduleAiIfNeeded();
+  });
+
+  flipBtn.addEventListener("click", () => {
+    state.flipped = !state.flipped;
+    renderAll();
+  });
+
+  newGameBtn.addEventListener("click", startNewGame);
+
+  soundToggleBtn.addEventListener("click", () => {
+    state.soundEnabled = !state.soundEnabled;
+    soundToggleBtn.setAttribute("aria-pressed", String(state.soundEnabled));
+    soundToggleBtn.title = state.soundEnabled ? "Sound On" : "Sound Off";
+    soundIconEl.textContent = state.soundEnabled ? "🔊" : "🔇";
+  });
+
+  startNewGame();
+})();

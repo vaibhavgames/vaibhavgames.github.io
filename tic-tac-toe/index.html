@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Tic-Tac-Toe | Vaibhav Games</title>
+  <link rel="stylesheet" href="../site.css">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <nav class="site-nav" aria-label="Main navigation">
+    <div class="site-nav-inner">
+      <a class="site-brand" href="../">
+        <span class="site-brand-dot" aria-hidden="true"></span>
+        <span>Vaibhav Games</span>
+      </a>
+      <div class="site-links">
+        <a class="nav-link" href="../">Home</a>
+        <a class="nav-link" href="../chess/">Chess</a>
+        <a class="nav-link active" href="./" aria-current="page">Tic-Tac-Toe</a>
+      </div>
+    </div>
+  </nav>
+
+  <div class="page-main">
+  <div class="app">
+    <header class="header">
+      <div class="brand">
+        <span class="brand-badge">Vaibhav Games</span>
+        <h1>Tic-Tac-Toe</h1>
+      </div>
+      <button id="sound-toggle" class="icon-btn" type="button" aria-label="Toggle sound effects" aria-pressed="true" title="Sound On">
+        <span id="sound-icon" aria-hidden="true">🔊</span>
+      </button>
+    </header>
+
+    <section class="controls" aria-label="Game settings">
+      <div class="control-group">
+        <span class="control-label">Mode</span>
+        <div class="segmented" role="group" aria-label="Game mode">
+          <button type="button" class="seg-btn active" data-mode="ai" aria-pressed="true">vs AI</button>
+          <button type="button" class="seg-btn" data-mode="pvp" aria-pressed="false">2 Players</button>
+        </div>
+      </div>
+
+      <div class="control-group" id="difficulty-group">
+        <span class="control-label">Difficulty</span>
+        <div class="segmented" role="group" aria-label="AI difficulty">
+          <button type="button" class="seg-btn" data-difficulty="easy" aria-pressed="false">Easy</button>
+          <button type="button" class="seg-btn active" data-difficulty="medium" aria-pressed="true">Medium</button>
+          <button type="button" class="seg-btn" data-difficulty="hard" aria-pressed="false">Unbeatable</button>
+        </div>
+      </div>
+
+      <div class="control-group" id="symbol-group">
+        <span class="control-label">Play as</span>
+        <div class="segmented" role="group" aria-label="Choose your mark">
+          <button type="button" class="seg-btn active" data-symbol="X" aria-pressed="true">X (First)</button>
+          <button type="button" class="seg-btn" data-symbol="O" aria-pressed="false">O (Second)</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="scoreboard" aria-label="Scoreboard">
+      <div class="score-card score-x">
+        <span class="score-label" id="label-x">Player X</span>
+        <strong class="score-value" id="score-x">0</strong>
+      </div>
+      <div class="score-card score-draw">
+        <span class="score-label">Draws</span>
+        <strong class="score-value" id="score-draw">0</strong>
+      </div>
+      <div class="score-card score-o">
+        <span class="score-label" id="label-o">AI (O)</span>
+        <strong class="score-value" id="score-o">0</strong>
+      </div>
+    </section>
+
+    <div class="status-bar" id="status" role="status" aria-live="polite">
+      Your turn (<span class="mark-x">X</span>)
+    </div>
+
+    <main class="board-wrapper">
+      <div class="board" id="board" role="grid" aria-label="Tic-Tac-Toe board">
+        <button type="button" class="cell" data-index="0" aria-label="Row 1, Column 1, empty"></button>
+        <button type="button" class="cell" data-index="1" aria-label="Row 1, Column 2, empty"></button>
+        <button type="button" class="cell" data-index="2" aria-label="Row 1, Column 3, empty"></button>
+        <button type="button" class="cell" data-index="3" aria-label="Row 2, Column 1, empty"></button>
+        <button type="button" class="cell" data-index="4" aria-label="Row 2, Column 2, empty"></button>
+        <button type="button" class="cell" data-index="5" aria-label="Row 2, Column 3, empty"></button>
+        <button type="button" class="cell" data-index="6" aria-label="Row 3, Column 1, empty"></button>
+        <button type="button" class="cell" data-index="7" aria-label="Row 3, Column 2, empty"></button>
+        <button type="button" class="cell" data-index="8" aria-label="Row 3, Column 3, empty"></button>
+      </div>
+    </main>
+
+    <footer class="actions">
+      <button type="button" id="new-round-btn" class="btn btn-primary">New Round</button>
+      <button type="button" id="reset-scores-btn" class="btn btn-secondary">Reset Scores</button>
+    </footer>
+  </div>
+  </div>
+
+  <script src="script.js"></script>
+</body>
+</html>
