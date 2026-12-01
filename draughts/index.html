@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Draughts | Vaibhav Games</title>
+  <link rel="stylesheet" href="../site.css">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <nav class="site-nav" aria-label="Main navigation">
+    <div class="site-nav-inner">
+      <a class="site-brand" href="../">
+        <span class="site-brand-dot" aria-hidden="true"></span>
+        <span>Vaibhav Games</span>
+      </a>
+      <div class="site-links">
+        <a class="nav-link" href="../">Home</a>
+        <a class="nav-link" href="../arimaa/">Arimaa</a>
+        <a class="nav-link" href="../chess/">Chess</a>
+        <a class="nav-link active" href="./" aria-current="page">Draughts</a>
+        <a class="nav-link" href="../tic-tac-toe/">Tic-Tac-Toe</a>
+      </div>
+    </div>
+  </nav>
+
+  <main class="page-main">
+    <div class="draughts-layout">
+      <section class="board-panel" aria-label="Draughts board">
+        <div class="player-strip" id="top-player-strip">
+          <div class="player-identity">
+            <span class="player-swatch swatch-white" id="top-swatch"></span>
+            <span class="player-name" id="top-name">AI (White)</span>
+          </div>
+          <div class="captured-row" id="top-captured" aria-label="Captured pieces"></div>
+        </div>
+
+        <div class="board-frame">
+          <div class="board" id="board" role="grid" aria-label="Draughts board"></div>
+        </div>
+
+        <div class="player-strip" id="bottom-player-strip">
+          <div class="player-identity">
+            <span class="player-swatch swatch-black" id="bottom-swatch"></span>
+            <span class="player-name" id="bottom-name">You (Black)</span>
+          </div>
+          <div class="captured-row" id="bottom-captured" aria-label="Captured pieces"></div>
+        </div>
+      </section>
+
+      <aside class="sidebar" aria-label="Game controls and move history">
+        <header class="sidebar-header">
+          <div>
+            <span class="brand-badge">Strategy</span>
+            <h1>Draughts</h1>
+          </div>
+          <button id="sound-toggle" class="icon-btn" type="button" aria-label="Toggle sound effects" aria-pressed="true" title="Sound On">
+            <span id="sound-icon" aria-hidden="true">🔊</span>
+          </button>
+        </header>
+
+        <div class="status-bar" id="status" role="status" aria-live="polite">
+          Black to move
+        </div>
+
+        <div class="rule-hint hidden" id="rule-hint" aria-live="polite"></div>
+
+        <section class="controls" aria-label="Game settings">
+          <div class="control-group">
+            <span class="control-label">Rules</span>
+            <div class="segmented" role="group" aria-label="Draughts variant">
+              <button type="button" class="seg-btn active" data-variant="english" aria-pressed="true">English 8×8</button>
+              <button type="button" class="seg-btn" data-variant="international" aria-pressed="false">Int'l 10×10</button>
+            </div>
+          </div>
+
+          <div class="control-group">
+            <span class="control-label">Mode</span>
+            <div class="segmented" role="group" aria-label="Game mode">
+              <button type="button" class="seg-btn active" data-mode="ai" aria-pressed="true">vs AI</button>
+              <button type="button" class="seg-btn" data-mode="pvp" aria-pressed="false">2 Players</button>
+            </div>
+          </div>
+
+          <div class="control-group" id="difficulty-group">
+            <span class="control-label">Difficulty</span>
+            <div class="segmented" role="group" aria-label="AI difficulty">
+              <button type="button" class="seg-btn" data-difficulty="easy" aria-pressed="false">Easy</button>
+              <button type="button" class="seg-btn active" data-difficulty="medium" aria-pressed="true">Medium</button>
+              <button type="button" class="seg-btn" data-difficulty="hard" aria-pressed="false">Hard</button>
+            </div>
+          </div>
+
+          <div class="control-group" id="color-group">
+            <span class="control-label">Play as</span>
+            <div class="segmented" role="group" aria-label="Choose your side">
+              <button type="button" class="seg-btn active" id="color-btn-1" data-color="b" aria-pressed="true">Black (1st)</button>
+              <button type="button" class="seg-btn" id="color-btn-2" data-color="w" aria-pressed="false">White (2nd)</button>
+            </div>
+          </div>
+        </section>
+
+        <section class="history-card" aria-label="Move history">
+          <div class="history-header">
+            <span>Move History</span>
+            <span class="history-count" id="move-count">0 moves</span>
+          </div>
+          <ol class="move-list" id="move-list"></ol>
+        </section>
+
+        <footer class="actions">
+          <button type="button" id="undo-btn" class="btn btn-secondary">Undo</button>
+          <button type="button" id="flip-btn" class="btn btn-secondary">Flip Board</button>
+          <button type="button" id="new-game-btn" class="btn btn-primary action-wide">New Game</button>
+        </footer>
+      </aside>
+    </div>
+  </main>
+
+  <script src="engine.js"></script>
+  <script src="script.js"></script>
+</body>
+</html>
