@@ -1,0 +1,490 @@
+const WINNING_LINES = [
+  [0, 1, 2],
+  [3, 4, 5],
+  [6, 7, 8],
+  [0, 3, 6],
+  [1, 4, 7],
+  [2, 5, 8],
+  [0, 4, 8],
+  [2, 4, 6],
+];
+
+const STORAGE_KEY = "vaibhav_ttt_scores_v1";
+
+/**
+ * Pure game-logic helpers (also exportable for automated tests).
+ */
+function checkWinner(board) {
+  for (const line of WINNING_LINES) {
+    const [a, b, c] = line;
+    if (board[a] && board[a] === board[b] && board[a] === board[c]) {
+      return { winner: board[a], line };
+    }
+  }
+  return null;
+}
+
+function getAvailableMoves(board) {
+  const moves = [];
+  for (let i = 0; i < board.length; i += 1) {
+    if (board[i] === null) {
+      moves.push(i);
+    }
+  }
+  return moves;
+}
+
+function isBoardFull(board) {
+  return board.every((cell) => cell !== null);
+}
+
+function minimax(board, depth, isMaximizing, aiMark, humanMark) {
+  const result = checkWinner(board);
+  if (result) {
+    return result.winner === aiMark ? 10 - depth : depth - 10;
+  }
+  if (isBoardFull(board)) {
+    return 0;
+  }
+
+  const moves = getAvailableMoves(board);
+  if (isMaximizing) {
+    let bestScore = -Infinity;
+    for (const move of moves) {
+      board[move] = aiMark;
+      const score = minimax(board, depth + 1, false, aiMark, humanMark);
+      board[move] = null;
+      if (score > bestScore) {
+        bestScore = score;
+      }
+    }
+    return bestScore;
+  }
+
+  let bestScore = Infinity;
+  for (const move of moves) {
+    board[move] = humanMark;
+    const score = minimax(board, depth + 1, true, aiMark, humanMark);
+    board[move] = null;
+    if (score < bestScore) {
+      bestScore = score;
+    }
+  }
+  return bestScore;
+}
+
+function findImmediateWinningMove(board, mark) {
+  for (const move of getAvailableMoves(board)) {
+    board[move] = mark;
+    const result = checkWinner(board);
+    board[move] = null;
+    if (result && result.winner === mark) {
+      return move;
+    }
+  }
+  return null;
+}
+
+function chooseAiMove(board, aiMark, difficulty) {
+  const moves = getAvailableMoves(board);
+  if (moves.length === 0) {
+    return null;
+  }
+
+  const humanMark = aiMark === "X" ? "O" : "X";
+
+  if (difficulty === "easy") {
+    return moves[Math.floor(Math.random() * moves.length)];
+  }
+
+  if (difficulty === "medium") {
+    const winMove = findImmediateWinningMove(board, aiMark);
+    if (winMove !== null) {
+      return winMove;
+    }
+    const blockMove = findImmediateWinningMove(board, humanMark);
+    if (blockMove !== null && Math.random() < 0.85) {
+      return blockMove;
+    }
+    if (board[4] === null && Math.random() < 0.6) {
+      return 4;
+    }
+    return moves[Math.floor(Math.random() * moves.length)];
+  }
+
+  // Unbeatable (Minimax). Opening shortcut on an empty board saves unnecessary recursion.
+  if (moves.length === 9) {
+    const openings = [0, 2, 4, 6, 8];
+    return openings[Math.floor(Math.random() * openings.length)];
+  }
+
+  let bestScore = -Infinity;
+  let bestMoves = [];
+
+  for (const move of moves) {
+    board[move] = aiMark;
+    const score = minimax(board, 0, false, aiMark, humanMark);
+    board[move] = null;
+
+    if (score > bestScore) {
+      bestScore = score;
+      bestMoves = [move];
+    } else if (score === bestScore) {
+      bestMoves.push(move);
+    }
+  }
+
+  return bestMoves[Math.floor(Math.random() * bestMoves.length)];
+}
+
+if (typeof document !== "undefined") {
+  const state = {
+    board: Array(9).fill(null),
+    currentTurn: "X",
+    mode: "ai", // "ai" | "pvp"
+    difficulty: "medium", // "easy" | "medium" | "hard"
+    humanSymbol: "X",
+    isGameOver: false,
+    isAiThinking: false,
+    soundEnabled: true,
+    scores: loadScores(),
+    aiTimerId: null,
+    audioCtx: null,
+  };
+
+  const boardEl = document.getElementById("board");
+  const cells = Array.from(document.querySelectorAll(".cell"));
+  const statusEl = document.getElementById("status");
+  const scoreXEl = document.getElementById("score-x");
+  const scoreOEl = document.getElementById("score-o");
+  const scoreDrawEl = document.getElementById("score-draw");
+  const labelXEl = document.getElementById("label-x");
+  const labelOEl = document.getElementById("label-o");
+  const difficultyGroup = document.getElementById("difficulty-group");
+  const symbolGroup = document.getElementById("symbol-group");
+  const newRoundBtn = document.getElementById("new-round-btn");
+  const resetScoresBtn = document.getElementById("reset-scores-btn");
+  const soundToggleBtn = document.getElementById("sound-toggle");
+  const soundIconEl = document.getElementById("sound-icon");
+
+  function loadScores() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) {
+        return { X: 0, O: 0, draw: 0 };
+      }
+      const parsed = JSON.parse(raw);
+      return {
+        X: Number.isFinite(parsed.X) ? parsed.X : 0,
+        O: Number.isFinite(parsed.O) ? parsed.O : 0,
+        draw: Number.isFinite(parsed.draw) ? parsed.draw : 0,
+      };
+    } catch {
+      return { X: 0, O: 0, draw: 0 };
+    }
+  }
+
+  function saveScores() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state.scores));
+    } catch {
+      // Ignore storage errors in restricted browsing contexts.
+    }
+  }
+
+  function playTone(frequency, duration, type = "sine", delay = 0) {
+    if (!state.soundEnabled) {
+      return;
+    }
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) {
+      return;
+    }
+    if (!state.audioCtx) {
+      state.audioCtx = new AudioCtx();
+    }
+    if (state.audioCtx.state === "suspended") {
+      state.audioCtx.resume().catch(() => {});
+    }
+
+    const startTime = state.audioCtx.currentTime + delay;
+    const osc = state.audioCtx.createOscillator();
+    const gain = state.audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(frequency, startTime);
+
+    gain.gain.setValueAtTime(0.08, startTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, startTime + duration);
+
+    osc.connect(gain);
+    gain.connect(state.audioCtx.destination);
+    osc.start(startTime);
+    osc.stop(startTime + duration);
+  }
+
+  function playMoveSound(mark) {
+    playTone(mark === "X" ? 520 : 410, 0.09, "triangle");
+  }
+
+  function playWinSound() {
+    playTone(523.25, 0.12, "sine", 0);
+    playTone(659.25, 0.12, "sine", 0.1);
+    playTone(783.99, 0.22, "sine", 0.2);
+  }
+
+  function playDrawSound() {
+    playTone(330, 0.12, "sine", 0);
+    playTone(293.66, 0.18, "sine", 0.12);
+  }
+
+  function getAiSymbol() {
+    return state.humanSymbol === "X" ? "O" : "X";
+  }
+
+  function updateLabels() {
+    if (state.mode === "ai") {
+      labelXEl.textContent = state.humanSymbol === "X" ? "You (X)" : "AI (X)";
+      labelOEl.textContent = state.humanSymbol === "O" ? "You (O)" : "AI (O)";
+      difficultyGroup.classList.remove("hidden");
+      symbolGroup.classList.remove("hidden");
+    } else {
+      labelXEl.textContent = "Player X";
+      labelOEl.textContent = "Player O";
+      difficultyGroup.classList.add("hidden");
+      symbolGroup.classList.add("hidden");
+    }
+  }
+
+  function renderScores() {
+    scoreXEl.textContent = String(state.scores.X);
+    scoreOEl.textContent = String(state.scores.O);
+    scoreDrawEl.textContent = String(state.scores.draw);
+  }
+
+  function renderStatus(messageHtml) {
+    if (messageHtml) {
+      statusEl.innerHTML = messageHtml;
+      return;
+    }
+
+    const markSpan = `<span class="mark-${state.currentTurn.toLowerCase()}">${state.currentTurn}</span>`;
+    if (state.mode === "ai") {
+      if (state.currentTurn === getAiSymbol()) {
+        statusEl.innerHTML = `AI (${markSpan}) is thinking...`;
+      } else {
+        statusEl.innerHTML = `Your turn (${markSpan})`;
+      }
+    } else {
+      statusEl.innerHTML = `Player ${markSpan}'s turn`;
+    }
+  }
+
+  function renderBoard(winLine = []) {
+    const canHumanAct =
+      !state.isGameOver &&
+      !state.isAiThinking &&
+      (state.mode === "pvp" || state.currentTurn === state.humanSymbol);
+
+    boardEl.dataset.turn = canHumanAct ? state.currentTurn : "";
+
+    cells.forEach((cell, index) => {
+      const value = state.board[index];
+      const row = Math.floor(index / 3) + 1;
+      const col = (index % 3) + 1;
+
+      cell.textContent = value ?? "";
+      cell.classList.remove("x", "o", "win");
+      if (value) {
+        cell.classList.add(value.toLowerCase());
+      }
+      if (winLine.includes(index)) {
+        cell.classList.add("win");
+      }
+
+      cell.disabled = !canHumanAct || value !== null;
+      cell.setAttribute(
+        "aria-label",
+        `Row ${row}, Column ${col}, ${value ? `marked ${value}` : "empty"}`
+      );
+    });
+  }
+
+  function finishRound(winResult) {
+    state.isGameOver = true;
+    state.isAiThinking = false;
+
+    if (winResult) {
+      const { winner, line } = winResult;
+      state.scores[winner] += 1;
+      saveScores();
+      renderScores();
+      renderBoard(line);
+      playWinSound();
+
+      const markSpan = `<span class="mark-${winner.toLowerCase()}">${winner}</span>`;
+      if (state.mode === "ai") {
+        const text =
+          winner === state.humanSymbol
+            ? `You win (${markSpan})!`
+            : `AI wins (${markSpan})!`;
+        renderStatus(text);
+      } else {
+        renderStatus(`Player ${markSpan} wins!`);
+      }
+      return;
+    }
+
+    state.scores.draw += 1;
+    saveScores();
+    renderScores();
+    renderBoard();
+    playDrawSound();
+    renderStatus("It's a draw!");
+  }
+
+  function applyMove(index) {
+    if (state.isGameOver || state.board[index] !== null) {
+      return;
+    }
+
+    const mark = state.currentTurn;
+    state.board[index] = mark;
+
+    const cell = cells[index];
+    cell.classList.remove("placed");
+    void cell.offsetWidth;
+    cell.classList.add("placed");
+
+    playMoveSound(mark);
+
+    const winResult = checkWinner(state.board);
+    if (winResult) {
+      finishRound(winResult);
+      return;
+    }
+
+    if (isBoardFull(state.board)) {
+      finishRound(null);
+      return;
+    }
+
+    state.currentTurn = mark === "X" ? "O" : "X";
+    scheduleAiTurnIfNeeded();
+  }
+
+  function scheduleAiTurnIfNeeded() {
+    if (state.mode !== "ai" || state.isGameOver || state.currentTurn !== getAiSymbol()) {
+      state.isAiThinking = false;
+      renderBoard();
+      renderStatus();
+      return;
+    }
+
+    state.isAiThinking = true;
+    renderBoard();
+    renderStatus();
+
+    clearTimeout(state.aiTimerId);
+    state.aiTimerId = setTimeout(() => {
+      state.isAiThinking = false;
+      const move = chooseAiMove(state.board, getAiSymbol(), state.difficulty);
+      if (move !== null) {
+        applyMove(move);
+      }
+    }, 320);
+  }
+
+  function startNewRound() {
+    clearTimeout(state.aiTimerId);
+    state.board = Array(9).fill(null);
+    state.currentTurn = "X";
+    state.isGameOver = false;
+    state.isAiThinking = false;
+
+    cells.forEach((cell) => cell.classList.remove("placed", "win", "x", "o"));
+    updateLabels();
+    scheduleAiTurnIfNeeded();
+  }
+
+  function bindSegmentedGroup(selector, dataKey, stateKey, onChange) {
+    const buttons = Array.from(document.querySelectorAll(selector));
+    buttons.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const value = btn.dataset[dataKey];
+        if (state[stateKey] === value) {
+          return;
+        }
+        state[stateKey] = value;
+        buttons.forEach((other) => {
+          const isActive = other === btn;
+          other.classList.toggle("active", isActive);
+          other.setAttribute("aria-pressed", String(isActive));
+        });
+        onChange();
+      });
+    });
+  }
+
+  cells.forEach((cell) => {
+    cell.addEventListener("click", () => {
+      if (state.isAiThinking || state.isGameOver) {
+        return;
+      }
+      if (state.mode === "ai" && state.currentTurn !== state.humanSymbol) {
+        return;
+      }
+      const index = Number(cell.dataset.index);
+      applyMove(index);
+    });
+
+    cell.addEventListener("keydown", (event) => {
+      const index = Number(cell.dataset.index);
+      const row = Math.floor(index / 3);
+      const col = index % 3;
+      let nextIndex = null;
+
+      if (event.key === "ArrowRight") nextIndex = row * 3 + ((col + 1) % 3);
+      else if (event.key === "ArrowLeft") nextIndex = row * 3 + ((col + 2) % 3);
+      else if (event.key === "ArrowDown") nextIndex = ((row + 1) % 3) * 3 + col;
+      else if (event.key === "ArrowUp") nextIndex = ((row + 2) % 3) * 3 + col;
+
+      if (nextIndex !== null) {
+        event.preventDefault();
+        cells[nextIndex].focus();
+      }
+    });
+  });
+
+  bindSegmentedGroup("[data-mode]", "mode", "mode", startNewRound);
+  bindSegmentedGroup("[data-difficulty]", "difficulty", "difficulty", startNewRound);
+  bindSegmentedGroup("[data-symbol]", "symbol", "humanSymbol", startNewRound);
+
+  newRoundBtn.addEventListener("click", startNewRound);
+
+  resetScoresBtn.addEventListener("click", () => {
+    state.scores = { X: 0, O: 0, draw: 0 };
+    saveScores();
+    renderScores();
+    startNewRound();
+  });
+
+  soundToggleBtn.addEventListener("click", () => {
+    state.soundEnabled = !state.soundEnabled;
+    soundToggleBtn.setAttribute("aria-pressed", String(state.soundEnabled));
+    soundToggleBtn.title = state.soundEnabled ? "Sound On" : "Sound Off";
+    soundIconEl.textContent = state.soundEnabled ? "🔊" : "🔇";
+  });
+
+  renderScores();
+  startNewRound();
+}
+
+if (typeof module !== "undefined" && module.exports) {
+  module.exports = {
+    WINNING_LINES,
+    checkWinner,
+    getAvailableMoves,
+    isBoardFull,
+    chooseAiMove,
+  };
+}
