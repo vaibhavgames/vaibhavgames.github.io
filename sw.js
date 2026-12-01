@@ -1,4 +1,4 @@
-const CACHE_NAME = 'vaibhav-games-v2';
+const CACHE_NAME = 'vaibhav-games-v3';
 
 const PRECACHE_URLS = [
   './',

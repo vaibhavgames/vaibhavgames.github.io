@@ -1,7 +1,7 @@
 {
   "id": "./",
-  "name": "Vaibhav Games",
-  "short_name": "Vaibhav Games",
+  "name": "Games",
+  "short_name": "Games",
   "description": "Classic strategy board games: Arimaa, Chess, Draughts, and Tic-Tac-Toe. Challenge the AI or play locally with a friend.",
   "start_url": "./",
   "scope": "./",
