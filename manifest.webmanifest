@@ -1,0 +1,75 @@
+{
+  "id": "./",
+  "name": "Vaibhav Games",
+  "short_name": "Vaibhav Games",
+  "description": "Classic strategy board games: Arimaa, Chess, Draughts, and Tic-Tac-Toe. Challenge the AI or play locally with a friend.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0f172a",
+  "theme_color": "#0f172a",
+  "orientation": "any",
+  "categories": ["games", "entertainment"],
+  "icons": [
+    {
+      "src": "icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-maskable-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Arimaa",
+      "short_name": "Arimaa",
+      "description": "Play Arimaa 4-step tactical strategy",
+      "url": "arimaa/",
+      "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Chess",
+      "short_name": "Chess",
+      "description": "Play standard Chess vs AI or 2 Players",
+      "url": "chess/",
+      "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Draughts",
+      "short_name": "Draughts",
+      "description": "Play 8x8 and 10x10 Draughts",
+      "url": "draughts/",
+      "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Tic-Tac-Toe",
+      "short_name": "Tic-Tac-Toe",
+      "description": "Play Tic-Tac-Toe vs Unbeatable AI",
+      "url": "tic-tac-toe/",
+      "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    }
+  ]
+}
