@@ -1,0 +1,696 @@
+(function () {
+  "use strict";
+
+  const Engine = window.ArimaaEngine;
+
+  // Clean animal silhouettes (viewBox 0 0 32 32) using currentColor
+  function pieceIconSvg(type) {
+    const icons = {
+      // Elephant: large ears, curved trunk
+      E: `<svg viewBox="0 0 32 32" fill="currentColor" aria-hidden="true">
+            <path d="M8 9c-3 0-5 3-5 6.5S5 21 7.5 21c1 0 1.5-.5 1.5-1.5V12c0-1.5-.2-3-1-3zm16 0c-.8 0-1 1.5-1 3v7.5c0 1 .5 1.5 1.5 1.5C27 21 29 19 29 15.5S27 9 24 9z"/>
+            <path d="M10 10c0-3 2.5-5 6-5s6 2 6 5v7c0 2.5-1.5 4.5-3.5 5.2v4.3c0 1.6-1.2 2.5-2.5 2.5-1.5 0-2.5-1-2.5-2.5 0-.8.5-1.2 1.1-1.2s.9.4.9.9c0 .4.2.7.5.7s.5-.3.5-.8v-3.9C11.5 21.5 10 19.5 10 17v-7z"/>
+          </svg>`,
+      // Camel: double hump silhouette
+      M: `<svg viewBox="0 0 32 32" fill="currentColor" aria-hidden="true">
+            <path d="M5 24v-7c0-2 1.2-3.5 2.5-3.5.8 0 1.5.5 2.2 1.5.9-2.8 2.3-4.5 4.3-4.5 1.5 0 2.5 1.2 3.2 2.8.8-1.5 2-2.3 3.3-2.3 2 0 3.2 1.5 3.7 3.8l1.6-3.8c.4-1 1.3-1.5 2.2-1.5 1.2 0 2 .9 2 2 0 1-.6 1.8-1.6 2.1l-1.9 5.9V24h-2.5v-4.5h-2.5V24H18v-4.5h-4.5V24H11v-4.5H7.5V24H5z"/>
+          </svg>`,
+      // Horse: knight-style head
+      H: `<svg viewBox="0 0 32 32" fill="currentColor" aria-hidden="true">
+            <path d="M18 5l2 3.2c3.8 1.3 6 4.8 6 9.8v8H8v-3c0-3.5 2.5-5.5 5.2-6.8l1.3-.7-2.2-1.8c-1.8.8-3.8.5-4.8-.7-.6-.7-.4-1.8.4-2.4L13 7.5 14.5 5h3.5z"/>
+          </svg>`,
+      // Dog: pointed ears, snout
+      D: `<svg viewBox="0 0 32 32" fill="currentColor" aria-hidden="true">
+            <path d="M9 7l3.5 4h7L23 7l1.5 6.5c1.5 1.2 2.5 3 2.5 5 0 4.2-4.8 7.5-11 7.5S5 22.7 5 18.5c0-2 1-3.8 2.5-5L9 7zm7 10.5l-2.5 2h5l-2.5-2z"/>
+          </svg>`,
+      // Cat: sharp triangular ears + whiskers/chin
+      C: `<svg viewBox="0 0 32 32" fill="currentColor" aria-hidden="true">
+            <path d="M7 6l5 4.2c1.2-.5 2.6-.7 4-.7s2.8.2 4 .7L25 6l1 8.2c.6 1.1 1 2.4 1 3.8 0 4.7-4.8 8-11 8S5 22.7 5 18c0-1.4.4-2.7 1-3.8L7 6z"/>
+          </svg>`,
+      // Rabbit: tall upright ears
+      R: `<svg viewBox="0 0 32 32" fill="currentColor" aria-hidden="true">
+            <path d="M11.5 4c1.6 0 2.7 2.8 2.9 7.2.5-.1 1-.2 1.6-.2s1.1.1 1.6.2C17.8 6.8 18.9 4 20.5 4c1.5 0 2.5 2.3 2.5 5.6 0 2.2-.6 4-1.5 5 1.5 1.3 2.5 3.2 2.5 5.4 0 4-3.6 7-8 7s-8-3-8-7c0-2.2 1-4.1 2.5-5.4-.9-1-1.5-2.8-1.5-5C9 6.3 10 4 11.5 4z"/>
+          </svg>`,
+    };
+    return icons[type] || "";
+  }
+
+  const state = {
+    game: Engine.createGame(false),
+    mode: "ai", // "ai" | "pvp"
+    difficulty: "medium", // "easy" | "medium" | "hard"
+    humanColor: "g", // "g" | "s"
+    flipped: false,
+    setupSelectedSq: null,
+    selectedSq: null,
+    pushSourceSq: null,
+    pushEnemySq: null,
+    isAiThinking: false,
+    aiTimerIds: [],
+    soundEnabled: true,
+    audioCtx: null,
+  };
+
+  const boardEl = document.getElementById("board");
+  const statusEl = document.getElementById("status");
+  const stepsBarEl = document.getElementById("steps-bar");
+  const stepPipsEl = document.getElementById("step-pips");
+  const stepsCountEl = document.getElementById("steps-count");
+  const setupPanelEl = document.getElementById("setup-panel");
+  const turnActionsEl = document.getElementById("turn-actions");
+  const stdSetupBtn = document.getElementById("std-setup-btn");
+  const randSetupBtn = document.getElementById("rand-setup-btn");
+  const confirmSetupBtn = document.getElementById("confirm-setup-btn");
+  const undoStepBtn = document.getElementById("undo-step-btn");
+  const endTurnBtn = document.getElementById("end-turn-btn");
+  const moveListEl = document.getElementById("move-list");
+  const turnCountEl = document.getElementById("turn-count");
+  const topNameEl = document.getElementById("top-name");
+  const bottomNameEl = document.getElementById("bottom-name");
+  const topSwatchEl = document.getElementById("top-swatch");
+  const bottomSwatchEl = document.getElementById("bottom-swatch");
+  const topCapturedEl = document.getElementById("top-captured");
+  const bottomCapturedEl = document.getElementById("bottom-captured");
+  const difficultyGroup = document.getElementById("difficulty-group");
+  const colorGroup = document.getElementById("color-group");
+  const flipBtn = document.getElementById("flip-btn");
+  const newGameBtn = document.getElementById("new-game-btn");
+  const soundToggleBtn = document.getElementById("sound-toggle");
+  const soundIconEl = document.getElementById("sound-icon");
+
+  function playTone(freq, duration, type = "sine", delay = 0) {
+    if (!state.soundEnabled) return;
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    if (!state.audioCtx) state.audioCtx = new AudioCtx();
+    if (state.audioCtx.state === "suspended") {
+      state.audioCtx.resume().catch(() => {});
+    }
+    const start = state.audioCtx.currentTime + delay;
+    const osc = state.audioCtx.createOscillator();
+    const gain = state.audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, start);
+    gain.gain.setValueAtTime(0.075, start);
+    gain.gain.exponentialRampToValueAtTime(0.001, start + duration);
+    osc.connect(gain);
+    gain.connect(state.audioCtx.destination);
+    osc.start(start);
+    osc.stop(start + duration);
+  }
+
+  function playStepSound(record) {
+    const hadCapture = record && record.notations.some((n) => n.endsWith("x"));
+    if (hadCapture) {
+      playTone(250, 0.12, "triangle", 0);
+      playTone(190, 0.14, "triangle", 0.08);
+    } else {
+      playTone(430, 0.06, "sine", 0);
+    }
+  }
+
+  function playWinSound() {
+    playTone(523.25, 0.12, "sine", 0);
+    playTone(659.25, 0.12, "sine", 0.1);
+    playTone(783.99, 0.24, "sine", 0.2);
+  }
+
+  function clearAiTimers() {
+    for (const id of state.aiTimerIds) {
+      clearTimeout(id);
+    }
+    state.aiTimerIds = [];
+  }
+
+  function getAiColor() {
+    return state.humanColor === "g" ? "s" : "g";
+  }
+
+  function canHumanInteract() {
+    if (state.isAiThinking || state.game.status !== "playing") return false;
+    if (state.game.phase === "setup") {
+      return state.mode === "pvp" || state.game.setupTurn === state.humanColor;
+    }
+    return state.mode === "pvp" || state.game.turn === state.humanColor;
+  }
+
+  function clearSelection() {
+    state.selectedSq = null;
+    state.pushSourceSq = null;
+    state.pushEnemySq = null;
+  }
+
+  function renderPlayers() {
+    const topColor = state.flipped ? "g" : "s";
+    const bottomColor = state.flipped ? "s" : "g";
+
+    const labelFor = (color) => {
+      const name = color === "g" ? "Gold" : "Silver";
+      if (state.mode === "ai") {
+        return color === state.humanColor ? `You (${name})` : `AI (${name})`;
+      }
+      return `Player (${name})`;
+    };
+
+    topNameEl.textContent = labelFor(topColor);
+    bottomNameEl.textContent = labelFor(bottomColor);
+    topSwatchEl.className = `player-swatch ${topColor === "g" ? "swatch-gold" : "swatch-silver"}`;
+    bottomSwatchEl.className = `player-swatch ${bottomColor === "g" ? "swatch-gold" : "swatch-silver"}`;
+
+    const renderCap = (el, sideColor) => {
+      const list = state.game.captured[sideColor];
+      el.innerHTML = list
+        .map((p) => {
+          const cls = p.color === "g" ? "gold" : "silver";
+          return `<span class="captured-chip ${cls}" title="${Engine.PIECE_NAMES[p.type]}">${p.type}</span>`;
+        })
+        .join("");
+    };
+
+    renderCap(topCapturedEl, topColor);
+    renderCap(bottomCapturedEl, bottomColor);
+  }
+
+  function renderStatusAndSteps() {
+    const g = state.game;
+    statusEl.classList.remove("status-win");
+
+    if (g.status === "win") {
+      statusEl.classList.add("status-win");
+      const winnerName = g.winner === "g" ? "Gold" : "Silver";
+      const reasonMap = {
+        goal: "Rabbit reached goal rank",
+        elimination: "all enemy Rabbits captured",
+        immobilization: "opponent immobilized",
+        repetition: "threefold repetition",
+      };
+      const reasonText = reasonMap[g.winReason] || g.winReason;
+      if (state.mode === "ai") {
+        statusEl.textContent =
+          g.winner === state.humanColor
+            ? `You win (${winnerName}) — ${reasonText}!`
+            : `AI wins (${winnerName}) — ${reasonText}!`;
+      } else {
+        statusEl.textContent = `${winnerName} wins — ${reasonText}!`;
+      }
+      setupPanelEl.classList.add("hidden");
+      turnActionsEl.classList.add("hidden");
+      stepsBarEl.classList.add("hidden");
+      return;
+    }
+
+    if (g.phase === "setup") {
+      const sideName = g.setupTurn === "g" ? "Gold" : "Silver";
+      statusEl.textContent = `Setup: Arrange ${sideName} pieces`;
+      setupPanelEl.classList.remove("hidden");
+      turnActionsEl.classList.add("hidden");
+      stepsBarEl.classList.add("hidden");
+      return;
+    }
+
+    setupPanelEl.classList.add("hidden");
+    turnActionsEl.classList.remove("hidden");
+    stepsBarEl.classList.remove("hidden");
+
+    const turnName = g.turn === "g" ? "Gold" : "Silver";
+    if (state.mode === "ai" && g.turn === getAiColor()) {
+      statusEl.textContent = `AI (${turnName}) is moving...`;
+    } else if (state.pushEnemySq !== null) {
+      statusEl.textContent = `${turnName}: Choose push destination`;
+    } else if (g.lastStepPull) {
+      statusEl.textContent = `${turnName}: Move, or click purple enemy to Pull`;
+    } else {
+      statusEl.textContent = `${turnName}'s turn`;
+    }
+
+    stepsCountEl.textContent = `${g.stepsLeft} / 4`;
+    const pips = Array.from(stepPipsEl.children);
+    pips.forEach((pip, idx) => {
+      pip.classList.toggle("active", idx < g.stepsLeft);
+    });
+  }
+
+  function renderTurnLog() {
+    const hist = state.game.turnHistory;
+    turnCountEl.textContent = `${hist.length} ${hist.length === 1 ? "turn" : "turns"}`;
+
+    if (hist.length === 0) {
+      moveListEl.innerHTML = `<li class="move-empty">No completed turns yet</li>`;
+      return;
+    }
+
+    moveListEl.innerHTML = hist
+      .map((item) => {
+        const prefix = `${item.turnNumber}${item.mover}`;
+        return `<li class="move-row"><span class="move-num">${prefix}</span><span>${item.notation}</span></li>`;
+      })
+      .join("");
+    moveListEl.scrollTop = moveListEl.scrollHeight;
+  }
+
+  function renderBoard() {
+    const g = state.game;
+    const humanReady = canHumanInteract();
+
+    const stepTargets = new Set();
+    const pushableEnemies = new Set();
+    const pushTargets = new Set();
+    const pullableEnemies = new Set();
+
+    if (humanReady && g.phase === "playing") {
+      if (state.pushSourceSq !== null && state.pushEnemySq !== null) {
+        const actions = Engine.getLegalActions(g, state.pushSourceSq);
+        for (const a of actions) {
+          if (a.kind === "push" && a.enemySq === state.pushEnemySq) {
+            pushTargets.add(a.enemyTo);
+          }
+        }
+      } else if (state.selectedSq !== null) {
+        const actions = Engine.getLegalActions(g, state.selectedSq);
+        for (const a of actions) {
+          if (a.kind === "step") stepTargets.add(a.to);
+          if (a.kind === "push") pushableEnemies.add(a.enemySq);
+        }
+      }
+
+      if (g.lastStepPull && g.stepsLeft >= 1) {
+        for (const a of Engine.getLegalActions(g)) {
+          if (a.kind === "finish_pull") {
+            pullableEnemies.add(a.from);
+          }
+        }
+      }
+    }
+
+    boardEl.innerHTML = "";
+
+    for (let visualRow = 0; visualRow < 8; visualRow += 1) {
+      for (let visualCol = 0; visualCol < 8; visualCol += 1) {
+        const row = state.flipped ? 7 - visualRow : visualRow;
+        const col = state.flipped ? 7 - visualCol : visualCol;
+        const sq = Engine.coordsToSquare(row, col);
+        const piece = g.board[sq];
+        const isDark = (row + col) % 2 === 1;
+        const trap = Engine.isTrap(sq);
+
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = `square ${isDark ? "dark" : "light"}${trap ? " trap" : ""}`;
+        btn.dataset.square = String(sq);
+
+        const sqLabel = Engine.squareName(sq);
+        const pieceDesc = piece
+          ? `${piece.color === "g" ? "Gold" : "Silver"} ${Engine.PIECE_NAMES[piece.type]}`
+          : "empty";
+        btn.setAttribute("aria-label", `${sqLabel}${trap ? " trap" : ""}, ${pieceDesc}`);
+
+        if (sq === state.setupSelectedSq || sq === state.selectedSq) {
+          btn.classList.add("selected");
+        }
+        if (sq === state.pushSourceSq || sq === state.pushEnemySq) {
+          btn.classList.add("push-source");
+        }
+        if (stepTargets.has(sq)) {
+          btn.classList.add("legal-step");
+        }
+        if (pushTargets.has(sq)) {
+          btn.classList.add("legal-push-target");
+        }
+        if (pushableEnemies.has(sq)) {
+          btn.classList.add("pushable-enemy");
+        }
+        if (pullableEnemies.has(sq)) {
+          btn.classList.add("pullable-enemy");
+        }
+
+        if (visualCol === 0) {
+          const rankSpan = document.createElement("span");
+          rankSpan.className = "coord-rank";
+          rankSpan.textContent = String(8 - row);
+          btn.appendChild(rankSpan);
+        }
+        if (visualRow === 7) {
+          const fileSpan = document.createElement("span");
+          fileSpan.className = "coord-file";
+          fileSpan.textContent = Engine.FILES[col];
+          btn.appendChild(fileSpan);
+        }
+
+        if (piece) {
+          const frozen = g.phase === "playing" && Engine.isFrozen(g.board, sq);
+          const token = document.createElement("div");
+          const movable =
+            humanReady &&
+            ((g.phase === "setup" && piece.color === g.setupTurn) ||
+              (g.phase === "playing" && piece.color === g.turn && !frozen));
+
+          token.className = `piece-token ${piece.color === "g" ? "gold" : "silver"}${
+            frozen ? " frozen" : ""
+          }${movable ? " movable" : ""}`;
+          token.innerHTML = pieceIconSvg(piece.type);
+
+          const strBadge = document.createElement("span");
+          strBadge.className = "strength-badge";
+          strBadge.textContent = String(Engine.STRENGTH[piece.type]);
+          token.appendChild(strBadge);
+
+          if (frozen) {
+            const fBadge = document.createElement("span");
+            fBadge.className = "frozen-badge";
+            fBadge.textContent = "❄";
+            fBadge.title = "Frozen";
+            token.appendChild(fBadge);
+          }
+
+          btn.appendChild(token);
+
+          if (pushableEnemies.has(sq)) {
+            const tag = document.createElement("span");
+            tag.className = "action-tag push";
+            tag.textContent = "PUSH";
+            btn.appendChild(tag);
+          } else if (pullableEnemies.has(sq)) {
+            const tag = document.createElement("span");
+            tag.className = "action-tag pull";
+            tag.textContent = "PULL";
+            btn.appendChild(tag);
+          }
+        }
+
+        btn.addEventListener("click", () => onSquareClick(sq));
+        boardEl.appendChild(btn);
+      }
+    }
+  }
+
+  function renderControls() {
+    if (state.mode === "ai") {
+      difficultyGroup.classList.remove("hidden");
+      colorGroup.classList.remove("hidden");
+    } else {
+      difficultyGroup.classList.add("hidden");
+      colorGroup.classList.add("hidden");
+    }
+
+    const g = state.game;
+    endTurnBtn.disabled = state.isAiThinking || !Engine.canEndTurn(g);
+    undoStepBtn.disabled =
+      state.isAiThinking ||
+      g.phase !== "playing" ||
+      g.status !== "playing" ||
+      (g.turnSteps.length === 0 && g.turnHistory.length === 0);
+  }
+
+  function renderAll() {
+    renderBoard();
+    renderPlayers();
+    renderStatusAndSteps();
+    renderTurnLog();
+    renderControls();
+  }
+
+  function completeEndTurn() {
+    if (!Engine.canEndTurn(state.game)) return;
+    clearSelection();
+    Engine.endTurn(state.game, true);
+    if (state.game.status === "win") {
+      playWinSound();
+    }
+    renderAll();
+    scheduleAiTurnIfNeeded();
+  }
+
+  function executeHumanAction(action) {
+    clearSelection();
+    const record = Engine.applyAction(state.game, action);
+    if (!record) return;
+    playStepSound(record);
+
+    if (state.game.stepsLeft === 0 && Engine.canEndTurn(state.game)) {
+      completeEndTurn();
+      return;
+    }
+    renderAll();
+  }
+
+  function onSquareClick(sq) {
+    if (!canHumanInteract()) return;
+    const g = state.game;
+
+    if (g.phase === "setup") {
+      const piece = g.board[sq];
+      if (!piece || piece.color !== g.setupTurn) {
+        state.setupSelectedSq = null;
+        renderBoard();
+        return;
+      }
+      if (state.setupSelectedSq === null) {
+        state.setupSelectedSq = sq;
+      } else if (state.setupSelectedSq === sq) {
+        state.setupSelectedSq = null;
+      } else {
+        Engine.swapSetupPieces(g, state.setupSelectedSq, sq);
+        state.setupSelectedSq = null;
+        playTone(460, 0.05, "sine");
+      }
+      renderBoard();
+      return;
+    }
+
+    // Playing phase
+    // 1. Completing a pull from previous step
+    if (g.lastStepPull && g.stepsLeft >= 1) {
+      const pullAct = Engine.getLegalActions(g, sq).find((a) => a.kind === "finish_pull");
+      if (pullAct) {
+        executeHumanAction(pullAct);
+        return;
+      }
+    }
+
+    // 2. Completing a push target selection
+    if (state.pushSourceSq !== null && state.pushEnemySq !== null) {
+      const pushAct = Engine.getLegalActions(g, state.pushSourceSq).find(
+        (a) => a.kind === "push" && a.enemySq === state.pushEnemySq && a.enemyTo === sq
+      );
+      if (pushAct) {
+        executeHumanAction(pushAct);
+        return;
+      }
+      if (sq === state.pushEnemySq || sq === state.pushSourceSq) {
+        state.pushSourceSq = null;
+        state.pushEnemySq = null;
+        renderAll();
+        return;
+      }
+    }
+
+    // 3. With a friendly piece selected: check 1-step or starting a push
+    if (state.selectedSq !== null) {
+      if (state.selectedSq === sq) {
+        clearSelection();
+        renderAll();
+        return;
+      }
+
+      const actions = Engine.getLegalActions(g, state.selectedSq);
+      const stepAct = actions.find((a) => a.kind === "step" && a.to === sq);
+      if (stepAct) {
+        executeHumanAction(stepAct);
+        return;
+      }
+
+      const hasPushOnEnemy = actions.some((a) => a.kind === "push" && a.enemySq === sq);
+      if (hasPushOnEnemy) {
+        state.pushSourceSq = state.selectedSq;
+        state.pushEnemySq = sq;
+        state.selectedSq = null;
+        renderAll();
+        return;
+      }
+    }
+
+    // 4. Selecting a new friendly unfrozen piece
+    const clicked = g.board[sq];
+    if (clicked && clicked.color === g.turn && !Engine.isFrozen(g.board, sq)) {
+      clearSelection();
+      state.selectedSq = sq;
+      renderAll();
+    } else if (state.selectedSq !== null || state.pushSourceSq !== null) {
+      clearSelection();
+      renderAll();
+    }
+  }
+
+  function scheduleAiSetupIfNeeded() {
+    const g = state.game;
+    if (state.mode !== "ai" || g.phase !== "setup" || g.setupTurn !== getAiColor()) {
+      return;
+    }
+    if (state.difficulty === "easy") {
+      Engine.randomizeSetup(g.board, getAiColor());
+    } else {
+      Engine.applyStandardSetup(g.board, getAiColor());
+    }
+    Engine.confirmSetup(g);
+    renderAll();
+    scheduleAiTurnIfNeeded();
+  }
+
+  function scheduleAiTurnIfNeeded() {
+    const g = state.game;
+    if (
+      state.mode !== "ai" ||
+      g.phase !== "playing" ||
+      g.status !== "playing" ||
+      g.turn !== getAiColor()
+    ) {
+      state.isAiThinking = false;
+      renderControls();
+      return;
+    }
+
+    state.isAiThinking = true;
+    renderStatusAndSteps();
+    renderControls();
+    clearAiTimers();
+
+    const thinkId = setTimeout(() => {
+      const actions = Engine.chooseAiTurn(g, state.difficulty);
+      if (!actions || actions.length === 0) {
+        state.isAiThinking = false;
+        renderAll();
+        return;
+      }
+
+      actions.forEach((act, idx) => {
+        const stepId = setTimeout(() => {
+          const rec = Engine.applyAction(g, act);
+          playStepSound(rec);
+          renderAll();
+
+          if (idx === actions.length - 1) {
+            const endId = setTimeout(() => {
+              state.isAiThinking = false;
+              if (Engine.canEndTurn(g)) {
+                Engine.endTurn(g, true);
+                if (g.status === "win") {
+                  playWinSound();
+                }
+              }
+              renderAll();
+            }, 180);
+            state.aiTimerIds.push(endId);
+          }
+        }, idx * 240);
+        state.aiTimerIds.push(stepId);
+      });
+    }, 260);
+
+    state.aiTimerIds.push(thinkId);
+  }
+
+  function startNewGame() {
+    clearAiTimers();
+    state.isAiThinking = false;
+    state.setupSelectedSq = null;
+    clearSelection();
+    state.game = Engine.createGame(false);
+    state.flipped = state.mode === "ai" && state.humanColor === "s";
+    renderAll();
+    if (state.game.phase === "setup") {
+      scheduleAiSetupIfNeeded();
+    } else {
+      scheduleAiTurnIfNeeded();
+    }
+  }
+
+  function bindSegmented(selector, dataKey, stateKey, onChange) {
+    const buttons = Array.from(document.querySelectorAll(selector));
+    buttons.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const value = btn.dataset[dataKey];
+        if (state[stateKey] === value) return;
+        state[stateKey] = value;
+        buttons.forEach((other) => {
+          const active = other === btn;
+          other.classList.toggle("active", active);
+          other.setAttribute("aria-pressed", String(active));
+        });
+        onChange();
+      });
+    });
+  }
+
+  bindSegmented("[data-mode]", "mode", "mode", startNewGame);
+  bindSegmented("[data-difficulty]", "difficulty", "difficulty", () => {});
+  bindSegmented("[data-color]", "color", "humanColor", startNewGame);
+
+  stdSetupBtn.addEventListener("click", () => {
+    if (!canHumanInteract() || state.game.phase !== "setup") return;
+    state.setupSelectedSq = null;
+    Engine.applyStandardSetup(state.game.board, state.game.setupTurn);
+    renderAll();
+  });
+
+  randSetupBtn.addEventListener("click", () => {
+    if (!canHumanInteract() || state.game.phase !== "setup") return;
+    state.setupSelectedSq = null;
+    Engine.randomizeSetup(state.game.board, state.game.setupTurn);
+    renderAll();
+  });
+
+  confirmSetupBtn.addEventListener("click", () => {
+    if (!canHumanInteract() || state.game.phase !== "setup") return;
+    state.setupSelectedSq = null;
+    Engine.confirmSetup(state.game);
+    playTone(540, 0.08, "sine");
+    renderAll();
+    if (state.game.phase === "setup") {
+      scheduleAiSetupIfNeeded();
+    } else {
+      scheduleAiTurnIfNeeded();
+    }
+  });
+
+  undoStepBtn.addEventListener("click", () => {
+    if (state.isAiThinking || state.game.phase !== "playing" || state.game.status !== "playing") {
+      return;
+    }
+    clearSelection();
+    const g = state.game;
+    if (g.turnSteps.length > 0) {
+      Engine.undoStep(g);
+    } else if (g.turnHistory.length > 0) {
+      if (state.mode === "ai") {
+        Engine.undoFullTurn(g);
+        if (g.turn !== state.humanColor && g.turnHistory.length > 0) {
+          Engine.undoFullTurn(g);
+        }
+      } else {
+        Engine.undoFullTurn(g);
+      }
+    }
+    renderAll();
+  });
+
+  endTurnBtn.addEventListener("click", () => {
+    if (!canHumanInteract()) return;
+    completeEndTurn();
+  });
+
+  flipBtn.addEventListener("click", () => {
+    state.flipped = !state.flipped;
+    renderAll();
+  });
+
+  newGameBtn.addEventListener("click", startNewGame);
+
+  soundToggleBtn.addEventListener("click", () => {
+    state.soundEnabled = !state.soundEnabled;
+    soundToggleBtn.setAttribute("aria-pressed", String(state.soundEnabled));
+    soundToggleBtn.title = state.soundEnabled ? "Sound On" : "Sound Off";
+    soundIconEl.textContent = state.soundEnabled ? "🔊" : "🔇";
+  });
+
+  startNewGame();
+})();

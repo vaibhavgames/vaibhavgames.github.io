@@ -8,7 +8,7 @@
   <style>
     .hub {
       width: 100%;
-      max-width: 880px;
+      max-width: 980px;
       display: flex;
       flex-direction: column;
       gap: 28px;
@@ -51,7 +51,7 @@
 
     .games-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
       gap: 18px;
     }
 
@@ -125,6 +125,7 @@
       </a>
       <div class="site-links">
         <a class="nav-link active" href="./" aria-current="page">Home</a>
+        <a class="nav-link" href="arimaa/">Arimaa</a>
         <a class="nav-link" href="chess/">Chess</a>
         <a class="nav-link" href="tic-tac-toe/">Tic-Tac-Toe</a>
       </div>
@@ -140,6 +141,18 @@
       </header>
 
       <div class="games-grid">
+        <article class="game-card">
+          <div class="game-icon" aria-hidden="true">🐘</div>
+          <h2>Arimaa</h2>
+          <p>4-step tactical strategy on an 8×8 trap board. Push, pull, freeze opponents, and race a Rabbit to the goal rank.</p>
+          <div class="game-tags">
+            <span class="tag">vs AI (3 Levels)</span>
+            <span class="tag">2 Players</span>
+            <span class="tag">Push &amp; Pull</span>
+          </div>
+          <a class="btn btn-primary" href="arimaa/">Play Arimaa</a>
+        </article>
+
         <article class="game-card">
           <div class="game-icon" aria-hidden="true">♞</div>
           <h2>Chess</h2>
