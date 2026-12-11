@@ -27,13 +27,14 @@
       H: `<svg viewBox="0 0 32 32" fill="currentColor" aria-hidden="true">
             <path d="M18 5l2 3.2c3.8 1.3 6 4.8 6 9.8v8H8v-3c0-3.5 2.5-5.5 5.2-6.8l1.3-.7-2.2-1.8c-1.8.8-3.8.5-4.8-.7-.6-.7-.4-1.8.4-2.4L13 7.5 14.5 5h3.5z"/>
           </svg>`,
-      // Dog: pointed ears, snout
+      // Dog: side-profile hound head with floppy ear and sturdy muzzle
       D: `<svg viewBox="0 0 32 32" fill="currentColor" aria-hidden="true">
-            <path d="M9 7l3.5 4h7L23 7l1.5 6.5c1.5 1.2 2.5 3 2.5 5 0 4.2-4.8 7.5-11 7.5S5 22.7 5 18.5c0-2 1-3.8 2.5-5L9 7zm7 10.5l-2.5 2h5l-2.5-2z"/>
+            <path d="M10.8 8.5C11.4 6 14 5 16.5 5.6c2 .5 3.3 2 3.8 4.4l.4 1 5 .3c1.6.1 2.5 1.2 2.5 2.7 0 2-1.4 3.5-3.6 3.6l-4.6.2c-.8 1.5-1.4 3.4-1.4 6.2 0 1-.4 1.8-1.2 1.8H8.6c-.7 0-1.1-.6-.9-1.4.4-1.5 1.2-2.6 2.3-3.4.9-2.2 1.2-4.8 1-8.2 0-1.7-.1-3.1-.2-4.3z"/>
+            <path d="M9.1 9.4C6.4 10.2 4.5 13 4.3 16.6c-.2 2.9 1 5 2.7 5.2 1.5.2 2.6-1.4 2.7-4.3.1-3-.1-5.8-.6-8.1z"/>
           </svg>`,
-      // Cat: sharp triangular ears + whiskers/chin
+      // Cat: sitting cat silhouette with sharp ears and curved tail
       C: `<svg viewBox="0 0 32 32" fill="currentColor" aria-hidden="true">
-            <path d="M7 6l5 4.2c1.2-.5 2.6-.7 4-.7s2.8.2 4 .7L25 6l1 8.2c.6 1.1 1 2.4 1 3.8 0 4.7-4.8 8-11 8S5 22.7 5 18c0-1.4.4-2.7 1-3.8L7 6z"/>
+            <path d="M7.5 4l2.7 3c.6-.2 1.2-.2 1.8 0L14.7 4l.6 4.5c.4.7.6 1.4.6 2.1 0 1.3-.6 2.4-1.6 3.1 1.7 2.4 2.6 5.6 2.7 9.3h3.4c1.6 0 2.6-1.2 2.7-3 .1-1.4-.4-2.5-1.4-3.3-.6-.5-.7-1.4-.1-2 .6-.6 1.5-.6 2.1 0 1.6 1.4 2.4 3.3 2.3 5.6-.2 3.3-2.3 5.5-5.5 5.5H17c0 .5-.2 1.2-.7 1.2H7.8c-.7 0-1.1-.6-1-1.4.3-4 .8-8 1.4-11.5C7 13.3 6.3 12 6.3 10.6c0-.8.2-1.5.6-2.1L7.5 4z"/>
           </svg>`,
       // Rabbit: tall upright ears
       R: `<svg viewBox="0 0 32 32" fill="currentColor" aria-hidden="true">
