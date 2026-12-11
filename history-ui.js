@@ -1,0 +1,753 @@
+(function (root) {
+  "use strict";
+
+  const Storage = root.VaibhavStorage;
+
+  const CHESS_UNICODE = {
+    wK: "♔", wQ: "♕", wR: "♖", wB: "♗", wN: "♘", wP: "♙",
+    bK: "♚", bQ: "♛", bR: "♜", bB: "♝", bN: "♞", bP: "♟",
+  };
+
+  function escapeHtml(value) {
+    return String(value ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function formatDuration(ms) {
+    if (!Number.isFinite(ms) || ms <= 0) return "0s";
+    const totalSec = Math.round(ms / 1000);
+    if (totalSec < 60) return `${totalSec}s`;
+    const mins = Math.floor(totalSec / 60);
+    const secs = totalSec % 60;
+    if (mins < 60) return `${mins}m ${secs}s`;
+    const hours = Math.floor(mins / 60);
+    const remMins = mins % 60;
+    return `${hours}h ${remMins}m`;
+  }
+
+  function formatDate(ts) {
+    if (!Number.isFinite(ts)) return "—";
+    try {
+      return new Intl.DateTimeFormat(undefined, {
+        month: "short",
+        day: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+      }).format(new Date(ts));
+    } catch {
+      return new Date(ts).toLocaleString();
+    }
+  }
+
+  function formatWinRate(wins, losses) {
+    const decided = wins + losses;
+    if (decided === 0) return "—";
+    return `${Math.round((wins / decided) * 100)}%`;
+  }
+
+  function capitalize(str) {
+    if (!str) return "";
+    return str.charAt(0).toUpperCase() + str.slice(1);
+  }
+
+  function outcomeBadge(entry) {
+    if (entry.outcomeForUser === "win") return { cls: "win", text: "Win" };
+    if (entry.outcomeForUser === "loss") return { cls: "loss", text: "Loss" };
+    if (entry.outcomeForUser === "p1_win") return { cls: "pvp", text: "P1 Win" };
+    if (entry.outcomeForUser === "p2_win") return { cls: "pvp", text: "P2 Win" };
+    return { cls: "draw", text: "Draw" };
+  }
+
+  function modeBadgeText(entry) {
+    const parts = [];
+    if (entry.variant) parts.push(capitalize(entry.variant));
+    if (entry.mode === "ai") {
+      parts.push(`vs AI (${capitalize(entry.difficulty || "medium")})`);
+    } else {
+      parts.push("2 Players");
+    }
+    return parts.join(" • ");
+  }
+
+  function formatMovesText(entry) {
+    const moves = Array.isArray(entry.moves) ? entry.moves : [];
+    if (moves.length === 0) return "No moves recorded.";
+    if (entry.game === "chess" || entry.game === "draughts") {
+      const lines = [];
+      for (let i = 0; i < moves.length; i += 2) {
+        const num = Math.floor(i / 2) + 1;
+        const m1 = moves[i] || "";
+        const m2 = moves[i + 1] ? ` ${moves[i + 1]}` : "";
+        lines.push(`${num}. ${m1}${m2}`);
+      }
+      return lines.join("\n");
+    }
+    if (entry.game === "arimaa") {
+      return moves.join("\n");
+    }
+    return moves.map((m, i) => `${i + 1}. ${m}`).join("\n");
+  }
+
+  function renderMiniBoard(entry) {
+    const fb = entry.finalBoard;
+    if (!fb) return "";
+
+    if (entry.game === "tic-tac-toe" && Array.isArray(fb)) {
+      const cells = fb
+        .map((mark) => {
+          const cls = mark === "X" ? "ttt-x" : mark === "O" ? "ttt-o" : "";
+          return `<div class="mini-ttt-cell ${cls}">${escapeHtml(mark || "")}</div>`;
+        })
+        .join("");
+      return `<div class="mini-board-wrap"><div class="mini-board mini-ttt" aria-label="Final Tic-Tac-Toe board">${cells}</div></div>`;
+    }
+
+    if (entry.game === "chess" && Array.isArray(fb) && fb.length === 64) {
+      const cells = fb
+        .map((code, sq) => {
+          const row = Math.floor(sq / 8);
+          const col = sq % 8;
+          const dark = (row + col) % 2 === 1;
+          const symbol = code ? CHESS_UNICODE[code] || "" : "";
+          const pieceCls = code ? (code[0] === "w" ? "chess-w" : "chess-b") : "";
+          return `<div class="mini-sq ${dark ? "dark" : "light"} ${pieceCls}">${symbol}</div>`;
+        })
+        .join("");
+      return `<div class="mini-board-wrap"><div class="mini-board mini-grid-8" aria-label="Final Chess board">${cells}</div></div>`;
+    }
+
+    if (entry.game === "draughts" && fb && Array.isArray(fb.cells)) {
+      const size = fb.size === 10 ? 10 : 8;
+      const cells = fb.cells
+        .map((code, sq) => {
+          const row = Math.floor(sq / size);
+          const col = sq % size;
+          const dark = (row + col) % 2 === 1;
+          let inner = "";
+          if (code) {
+            const isWhite = code[0] === "w";
+            const isKing = code[1] === "K";
+            inner = `<span class="mini-disc ${isWhite ? "white" : "black"}${isKing ? " king" : ""}"></span>`;
+          }
+          return `<div class="mini-sq ${dark ? "dark" : "light"}">${inner}</div>`;
+        })
+        .join("");
+      return `<div class="mini-board-wrap"><div class="mini-board ${size === 10 ? "mini-grid-10" : "mini-grid-8"}" aria-label="Final Draughts board">${cells}</div></div>`;
+    }
+
+    if (entry.game === "arimaa" && Array.isArray(fb) && fb.length === 64) {
+      const traps = new Set([18, 21, 42, 45]);
+      const cells = fb
+        .map((ch, sq) => {
+          const row = Math.floor(sq / 8);
+          const col = sq % 8;
+          const dark = (row + col) % 2 === 1;
+          const isTrap = traps.has(sq);
+          let inner = "";
+          if (ch) {
+            const isGold = ch === ch.toUpperCase();
+            inner = `<span class="mini-arimaa ${isGold ? "gold" : "silver"}">${escapeHtml(ch.toUpperCase())}</span>`;
+          }
+          return `<div class="mini-sq ${dark ? "dark" : "light"}${isTrap ? " trap" : ""}">${inner}</div>`;
+        })
+        .join("");
+      return `<div class="mini-board-wrap"><div class="mini-board mini-grid-8" aria-label="Final Arimaa board">${cells}</div></div>`;
+    }
+
+    return "";
+  }
+
+  function renderMovesListHtml(entry) {
+    const moves = Array.isArray(entry.moves) ? entry.moves : [];
+    if (moves.length === 0) {
+      return `<div class="move-empty">No moves recorded for this game.</div>`;
+    }
+
+    if (entry.game === "chess" || entry.game === "draughts") {
+      const rows = [];
+      for (let i = 0; i < moves.length; i += 2) {
+        const num = Math.floor(i / 2) + 1;
+        const m1 = escapeHtml(moves[i] || "");
+        const m2 = escapeHtml(moves[i + 1] || "");
+        rows.push(
+          `<li class="detail-move-row"><span class="move-num">${num}.</span><span>${m1}</span><span>${m2}</span></li>`
+        );
+      }
+      return `<ol class="detail-moves-ol">${rows.join("")}</ol>`;
+    }
+
+    if (entry.game === "arimaa") {
+      const rows = moves.map((line) => `<li class="detail-move-line">${escapeHtml(line)}</li>`);
+      return `<ol class="detail-moves-ol">${rows.join("")}</ol>`;
+    }
+
+    const rows = moves.map((m, idx) => {
+      return `<li class="detail-move-line"><span class="move-num">${idx + 1}.</span> ${escapeHtml(m)}</li>`;
+    });
+    return `<ol class="detail-moves-ol">${rows.join("")}</ol>`;
+  }
+
+  function triggerJsonDownload(filename, text) {
+    const blob = new Blob([text], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  function ensureModalRoot() {
+    let backdrop = document.getElementById("vh-stats-modal-backdrop");
+    if (backdrop) return backdrop;
+
+    backdrop = document.createElement("div");
+    backdrop.id = "vh-stats-modal-backdrop";
+    backdrop.className = "stats-modal-backdrop hidden";
+    backdrop.setAttribute("role", "dialog");
+    backdrop.setAttribute("aria-modal", "true");
+    backdrop.setAttribute("aria-labelledby", "vh-stats-modal-title");
+    backdrop.innerHTML = `
+      <div class="stats-modal" id="vh-stats-modal">
+        <header class="stats-modal-header">
+          <div class="stats-modal-title-wrap">
+            <span class="stats-modal-icon" id="vh-stats-modal-icon" aria-hidden="true"></span>
+            <div>
+              <h2 id="vh-stats-modal-title">Stats &amp; History</h2>
+              <p class="stats-modal-sub" id="vh-stats-modal-sub">Saved locally in your browser</p>
+            </div>
+          </div>
+          <button type="button" class="icon-btn" id="vh-stats-close-btn" aria-label="Close stats and history">✕</button>
+        </header>
+        <div class="stats-tabs" id="vh-stats-tabs" role="tablist">
+          <button type="button" class="stats-tab active" data-tab="stats" role="tab" aria-selected="true">Stats</button>
+          <button type="button" class="stats-tab" data-tab="history" role="tab" aria-selected="false">Saved Games (<span id="vh-history-tab-count">0</span>)</button>
+        </div>
+        <div class="stats-modal-body" id="vh-stats-modal-body"></div>
+        <footer class="stats-modal-footer" id="vh-stats-modal-footer"></footer>
+      </div>
+    `;
+
+    document.body.appendChild(backdrop);
+
+    backdrop.addEventListener("click", (e) => {
+      if (e.target === backdrop) {
+        closeModal();
+      }
+    });
+
+    document.getElementById("vh-stats-close-btn").addEventListener("click", closeModal);
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && !backdrop.classList.contains("hidden")) {
+        closeModal();
+      }
+    });
+
+    return backdrop;
+  }
+
+  let modalState = {
+    gameId: null,
+    tab: "stats",
+    filterMode: "all",
+    selectedEntryId: null,
+    confirmReset: false,
+    onUpdate: null,
+  };
+
+  function closeModal() {
+    const backdrop = document.getElementById("vh-stats-modal-backdrop");
+    if (backdrop) {
+      backdrop.classList.add("hidden");
+    }
+    modalState.confirmReset = false;
+  }
+
+  function renderModalContent() {
+    const gameId = modalState.gameId;
+    if (!gameId || !Storage) return;
+
+    const meta = Storage.GAME_META[gameId] || { name: gameId, icon: "🎮" };
+    const stats = Storage.getStats(gameId);
+    const history = Storage.getHistory(gameId);
+
+    document.getElementById("vh-stats-modal-icon").textContent = meta.icon;
+    document.getElementById("vh-stats-modal-title").textContent = `${meta.name} — Stats & History`;
+    document.getElementById("vh-history-tab-count").textContent = String(history.length);
+
+    const tabsEl = document.getElementById("vh-stats-tabs");
+    tabsEl.querySelectorAll(".stats-tab").forEach((btn) => {
+      const active = btn.dataset.tab === modalState.tab;
+      btn.classList.toggle("active", active);
+      btn.setAttribute("aria-selected", String(active));
+    });
+
+    const bodyEl = document.getElementById("vh-stats-modal-body");
+    const footerEl = document.getElementById("vh-stats-modal-footer");
+
+    if (modalState.tab === "stats") {
+      const avgMoves = stats.gamesPlayed > 0 ? Math.round((stats.totalMoves / stats.gamesPlayed) * 10) / 10 : 0;
+      const winRate = formatWinRate(stats.wins, stats.losses);
+
+      const diffRows = ["easy", "medium", "hard"]
+        .map((diff) => {
+          const b = stats.byDifficulty[diff] || { played: 0, wins: 0, losses: 0, draws: 0 };
+          const label = diff === "hard" && gameId === "tic-tac-toe" ? "Unbeatable" : capitalize(diff);
+          return `
+            <div class="breakdown-row">
+              <span class="breakdown-name">${escapeHtml(label)}</span>
+              <span class="breakdown-metrics">${b.played} played • ${b.wins}W / ${b.losses}L / ${b.draws}D</span>
+            </div>
+          `;
+        })
+        .join("");
+
+      let variantHtml = "";
+      if (gameId === "draughts") {
+        const vRows = ["english", "international"]
+          .map((v) => {
+            const b = stats.byVariant[v] || { played: 0, wins: 0, losses: 0, draws: 0 };
+            const label = v === "english" ? "English 8×8" : "International 10×10";
+            return `
+              <div class="breakdown-row">
+                <span class="breakdown-name">${label}</span>
+                <span class="breakdown-metrics">${b.played} played • ${b.wins}W / ${b.losses}L / ${b.draws}D</span>
+              </div>
+            `;
+          })
+          .join("");
+        variantHtml = `
+          <div class="breakdown-block">
+            <h3>By Ruleset</h3>
+            <div class="breakdown-list">${vRows}</div>
+          </div>
+        `;
+      }
+
+      bodyEl.innerHTML = `
+        <div class="stat-grid">
+          <div class="stat-tile">
+            <span class="stat-value">${stats.gamesPlayed}</span>
+            <span class="stat-label">Games Played</span>
+          </div>
+          <div class="stat-tile accent-win">
+            <span class="stat-value">${stats.wins}</span>
+            <span class="stat-label">AI Wins</span>
+          </div>
+          <div class="stat-tile accent-loss">
+            <span class="stat-value">${stats.losses}</span>
+            <span class="stat-label">AI Losses</span>
+          </div>
+          <div class="stat-tile">
+            <span class="stat-value">${stats.draws}</span>
+            <span class="stat-label">Draws</span>
+          </div>
+          <div class="stat-tile">
+            <span class="stat-value">${winRate}</span>
+            <span class="stat-label">AI Win Rate</span>
+          </div>
+          <div class="stat-tile">
+            <span class="stat-value">${stats.currentStreak} / ${stats.bestStreak}</span>
+            <span class="stat-label">Streak (Now / Best)</span>
+          </div>
+          <div class="stat-tile">
+            <span class="stat-value">${avgMoves}</span>
+            <span class="stat-label">Avg Moves / Game</span>
+          </div>
+          <div class="stat-tile">
+            <span class="stat-value">${formatDuration(stats.totalDurationMs)}</span>
+            <span class="stat-label">Total Play Time</span>
+          </div>
+        </div>
+
+        <div class="breakdown-block">
+          <h3>vs AI by Difficulty</h3>
+          <div class="breakdown-list">${diffRows}</div>
+        </div>
+
+        <div class="breakdown-block">
+          <h3>2 Players Local</h3>
+          <div class="breakdown-list">
+            <div class="breakdown-row">
+              <span class="breakdown-name">Pass &amp; Play</span>
+              <span class="breakdown-metrics">${stats.byMode.pvp.played} played • ${stats.byMode.pvp.p1Wins} P1 / ${stats.byMode.pvp.p2Wins} P2 / ${stats.byMode.pvp.draws}D</span>
+            </div>
+          </div>
+        </div>
+        ${variantHtml}
+      `;
+    } else if (modalState.selectedEntryId) {
+      const entry = history.find((e) => e.id === modalState.selectedEntryId);
+      if (!entry) {
+        modalState.selectedEntryId = null;
+        renderModalContent();
+        return;
+      }
+
+      const badge = outcomeBadge(entry);
+      bodyEl.innerHTML = `
+        <div class="game-detail-card">
+          <div class="detail-top-row">
+            <button type="button" class="btn btn-secondary btn-sm" id="vh-back-to-list">← All Saved Games</button>
+            <span class="outcome-pill ${badge.cls}">${escapeHtml(badge.text)}</span>
+          </div>
+          <div class="detail-summary">
+            <h3>${escapeHtml(entry.resultLabel)}</h3>
+            <p class="detail-meta">
+              ${escapeHtml(modeBadgeText(entry))} • ${entry.moveCount} ${entry.game === "arimaa" ? "turns" : "moves"} • ${formatDuration(entry.durationMs)} • ${escapeHtml(formatDate(entry.endedAt))}
+            </p>
+          </div>
+          ${renderMiniBoard(entry)}
+          <div class="detail-moves-header">
+            <span>Recorded Moves</span>
+            <div class="detail-moves-actions">
+              <button type="button" class="btn btn-secondary btn-sm" id="vh-copy-moves-btn">Copy Moves</button>
+              <button type="button" class="btn btn-danger btn-sm" id="vh-delete-entry-btn">Delete</button>
+            </div>
+          </div>
+          <div class="detail-moves-box">
+            ${renderMovesListHtml(entry)}
+          </div>
+        </div>
+      `;
+
+      document.getElementById("vh-back-to-list").addEventListener("click", () => {
+        modalState.selectedEntryId = null;
+        renderModalContent();
+      });
+
+      const copyBtn = document.getElementById("vh-copy-moves-btn");
+      copyBtn.addEventListener("click", async () => {
+        const text = `${meta.name} — ${entry.resultLabel}\n${modeBadgeText(entry)}\n\n${formatMovesText(entry)}`;
+        try {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            await navigator.clipboard.writeText(text);
+          } else {
+            const ta = document.createElement("textarea");
+            ta.value = text;
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand("copy");
+            ta.remove();
+          }
+          copyBtn.textContent = "Copied!";
+          setTimeout(() => {
+            if (copyBtn.isConnected) copyBtn.textContent = "Copy Moves";
+          }, 1500);
+        } catch {
+          copyBtn.textContent = "Copy failed";
+        }
+      });
+
+      document.getElementById("vh-delete-entry-btn").addEventListener("click", () => {
+        Storage.deleteHistoryEntry(gameId, entry.id);
+        modalState.selectedEntryId = null;
+        renderModalContent();
+        if (typeof modalState.onUpdate === "function") modalState.onUpdate();
+      });
+    } else {
+      const filtered = history.filter((e) => {
+        if (modalState.filterMode === "all") return true;
+        return e.mode === modalState.filterMode;
+      });
+
+      const listHtml =
+        filtered.length === 0
+          ? `<div class="saved-empty">No saved ${modalState.filterMode === "all" ? "" : modalState.filterMode.toUpperCase() + " "}games yet. Finish a game to record its moves and result!</div>`
+          : filtered
+              .map((entry) => {
+                const badge = outcomeBadge(entry);
+                const unit = entry.game === "arimaa" ? "turns" : "moves";
+                return `
+                  <button type="button" class="saved-game-item" data-entry-id="${escapeHtml(entry.id)}">
+                    <div class="saved-game-main">
+                      <span class="outcome-pill ${badge.cls}">${escapeHtml(badge.text)}</span>
+                      <span class="saved-game-title">${escapeHtml(entry.resultLabel)}</span>
+                    </div>
+                    <div class="saved-game-meta">
+                      <span>${escapeHtml(modeBadgeText(entry))}</span>
+                      <span>${entry.moveCount} ${unit} • ${formatDuration(entry.durationMs)} • ${escapeHtml(formatDate(entry.endedAt))}</span>
+                    </div>
+                  </button>
+                `;
+              })
+              .join("");
+
+      bodyEl.innerHTML = `
+        <div class="history-filter-bar">
+          <div class="segmented" role="group" aria-label="Filter saved games">
+            <button type="button" class="seg-btn ${modalState.filterMode === "all" ? "active" : ""}" data-filter="all">All (${history.length})</button>
+            <button type="button" class="seg-btn ${modalState.filterMode === "ai" ? "active" : ""}" data-filter="ai">vs AI</button>
+            <button type="button" class="seg-btn ${modalState.filterMode === "pvp" ? "active" : ""}" data-filter="pvp">2 Players</button>
+          </div>
+        </div>
+        <div class="saved-games-list">${listHtml}</div>
+      `;
+
+      bodyEl.querySelectorAll("[data-filter]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          modalState.filterMode = btn.dataset.filter;
+          renderModalContent();
+        });
+      });
+
+      bodyEl.querySelectorAll("[data-entry-id]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          modalState.selectedEntryId = btn.dataset.entryId;
+          renderModalContent();
+        });
+      });
+    }
+
+    footerEl.innerHTML = `
+      <button type="button" class="btn btn-secondary btn-sm" id="vh-export-btn">Export Backup</button>
+      <button type="button" class="btn btn-danger btn-sm" id="vh-reset-game-btn">${
+        modalState.confirmReset ? "Click Again to Confirm Reset" : `Reset ${meta.name} Data`
+      }</button>
+    `;
+
+    document.getElementById("vh-export-btn").addEventListener("click", () => {
+      const dateStr = new Date().toISOString().slice(0, 10);
+      triggerJsonDownload(`vaibhav-games-backup-${dateStr}.json`, Storage.exportAllData());
+    });
+
+    document.getElementById("vh-reset-game-btn").addEventListener("click", () => {
+      if (!modalState.confirmReset) {
+        modalState.confirmReset = true;
+        renderModalContent();
+        return;
+      }
+      Storage.clearGameData(gameId, { stats: true, history: true, active: false });
+      modalState.confirmReset = false;
+      modalState.selectedEntryId = null;
+      renderModalContent();
+      if (typeof modalState.onUpdate === "function") modalState.onUpdate();
+    });
+  }
+
+  function openGameModal(gameId, options = {}) {
+    if (!Storage) return;
+    const backdrop = ensureModalRoot();
+    modalState = {
+      gameId,
+      tab: options.initialTab || "stats",
+      filterMode: "all",
+      selectedEntryId: options.initialEntryId || null,
+      confirmReset: false,
+      onUpdate: options.onUpdate || null,
+    };
+
+    const tabsEl = document.getElementById("vh-stats-tabs");
+    tabsEl.querySelectorAll(".stats-tab").forEach((btn) => {
+      btn.onclick = () => {
+        modalState.tab = btn.dataset.tab;
+        modalState.selectedEntryId = null;
+        modalState.confirmReset = false;
+        renderModalContent();
+      };
+    });
+
+    renderModalContent();
+    backdrop.classList.remove("hidden");
+    document.getElementById("vh-stats-close-btn").focus();
+  }
+
+  function initArcadeHub() {
+    if (!Storage) return;
+
+    const hubSection = document.getElementById("arcade-stats-hub");
+    if (!hubSection) return;
+
+    let confirmClearAll = false;
+    let statusNote = "";
+
+    function renderHub() {
+      const allStats = Storage.getAllStats();
+      const agg = Storage.getAggregateStats();
+      const recent = Storage.getAllHistory(15);
+
+      // Update game cards with saved badges & resume hint
+      for (const gameId of Storage.GAME_IDS) {
+        const badgeEl = document.getElementById(`card-stats-${gameId}`);
+        const ctaEl = document.getElementById(`card-cta-${gameId}`);
+        const s = allStats[gameId];
+        const resumable = Storage.hasResumableGame(gameId);
+
+        if (badgeEl) {
+          const parts = [];
+          if (s.gamesPlayed > 0) {
+            const wr = formatWinRate(s.wins, s.losses);
+            parts.push(`${s.gamesPlayed} played`);
+            if (wr !== "—") parts.push(`${wr} win rate`);
+          }
+          if (resumable) {
+            parts.push("Saved in progress");
+          }
+          if (parts.length > 0) {
+            badgeEl.textContent = parts.join(" • ");
+            badgeEl.classList.remove("hidden");
+          } else {
+            badgeEl.textContent = "";
+            badgeEl.classList.add("hidden");
+          }
+        }
+
+        if (ctaEl) {
+          const name = Storage.GAME_META[gameId].name;
+          ctaEl.textContent = resumable ? `Resume ${name}` : `Play ${name}`;
+        }
+      }
+
+      const winRate = formatWinRate(agg.wins, agg.losses);
+      const recentHtml =
+        recent.length === 0
+          ? `<div class="saved-empty">No completed games saved yet. Play any game above and your stats, moves, and results will appear here automatically.</div>`
+          : recent
+              .map((entry) => {
+                const meta = Storage.GAME_META[entry.game] || { name: entry.game, icon: "🎮" };
+                const badge = outcomeBadge(entry);
+                const unit = entry.game === "arimaa" ? "turns" : "moves";
+                return `
+                  <button type="button" class="saved-game-item hub-recent-item" data-game="${escapeHtml(entry.game)}" data-entry-id="${escapeHtml(entry.id)}">
+                    <div class="saved-game-main">
+                      <span class="hub-game-pill">${meta.icon} ${escapeHtml(meta.name)}</span>
+                      <span class="outcome-pill ${badge.cls}">${escapeHtml(badge.text)}</span>
+                      <span class="saved-game-title">${escapeHtml(entry.resultLabel)}</span>
+                    </div>
+                    <div class="saved-game-meta">
+                      <span>${escapeHtml(modeBadgeText(entry))}</span>
+                      <span>${entry.moveCount} ${unit} • ${formatDuration(entry.durationMs)} • ${escapeHtml(formatDate(entry.endedAt))}</span>
+                    </div>
+                  </button>
+                `;
+              })
+              .join("");
+
+      hubSection.innerHTML = `
+        <div class="hub-stats-card">
+          <div class="hub-stats-header">
+            <div>
+              <h2>Your Browser Stats &amp; Game History</h2>
+              <p>Saved locally on this device — resume active games anytime or inspect past moves.</p>
+            </div>
+            <div class="hub-data-actions">
+              <button type="button" class="btn btn-secondary btn-sm" id="hub-export-btn">Export JSON</button>
+              <label class="btn btn-secondary btn-sm hub-import-label" for="hub-import-input">Import JSON</label>
+              <input type="file" id="hub-import-input" accept=".json,application/json" class="sr-only">
+              <button type="button" class="btn btn-danger btn-sm" id="hub-clear-btn">${
+                confirmClearAll ? "Confirm Clear All" : "Clear All Data"
+              }</button>
+            </div>
+          </div>
+          ${statusNote ? `<div class="hub-status-note" role="status">${escapeHtml(statusNote)}</div>` : ""}
+          <div class="stat-grid hub-stat-grid">
+            <div class="stat-tile">
+              <span class="stat-value">${agg.gamesPlayed}</span>
+              <span class="stat-label">Total Games</span>
+            </div>
+            <div class="stat-tile accent-win">
+              <span class="stat-value">${agg.wins}</span>
+              <span class="stat-label">AI Wins</span>
+            </div>
+            <div class="stat-tile">
+              <span class="stat-value">${winRate}</span>
+              <span class="stat-label">AI Win Rate</span>
+            </div>
+            <div class="stat-tile">
+              <span class="stat-value">${agg.bestStreak}</span>
+              <span class="stat-label">Best Win Streak</span>
+            </div>
+            <div class="stat-tile">
+              <span class="stat-value">${agg.totalMoves}</span>
+              <span class="stat-label">Total Moves</span>
+            </div>
+            <div class="stat-tile">
+              <span class="stat-value">${formatDuration(agg.totalDurationMs)}</span>
+              <span class="stat-label">Total Play Time</span>
+            </div>
+          </div>
+          <div class="hub-recent-header">
+            <h3>Recent Completed Games</h3>
+            <div class="hub-per-game-btns">
+              ${Storage.GAME_IDS.map((id) => {
+                const m = Storage.GAME_META[id];
+                return `<button type="button" class="btn btn-secondary btn-sm" data-open-game="${id}">${m.icon} ${m.name}</button>`;
+              }).join("")}
+            </div>
+          </div>
+          <div class="saved-games-list hub-recent-list">${recentHtml}</div>
+        </div>
+      `;
+
+      document.getElementById("hub-export-btn").addEventListener("click", () => {
+        const dateStr = new Date().toISOString().slice(0, 10);
+        triggerJsonDownload(`vaibhav-games-backup-${dateStr}.json`, Storage.exportAllData());
+        statusNote = "Exported browser stats and game history backup.";
+        renderHub();
+      });
+
+      document.getElementById("hub-import-input").addEventListener("change", (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          const res = Storage.importAllData(String(reader.result || ""));
+          statusNote = res.ok
+            ? `Imported backup successfully (${res.totalGames} saved games).`
+            : res.error || "Import failed.";
+          confirmClearAll = false;
+          renderHub();
+        };
+        reader.readAsText(file);
+      });
+
+      document.getElementById("hub-clear-btn").addEventListener("click", () => {
+        if (!confirmClearAll) {
+          confirmClearAll = true;
+          statusNote = "Click 'Confirm Clear All' to erase all saved stats, history, and in-progress games.";
+          renderHub();
+          return;
+        }
+        Storage.clearAllData();
+        confirmClearAll = false;
+        statusNote = "Cleared all local game data.";
+        renderHub();
+      });
+
+      hubSection.querySelectorAll("[data-open-game]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          openGameModal(btn.dataset.openGame, {
+            initialTab: "stats",
+            onUpdate: renderHub,
+          });
+        });
+      });
+
+      hubSection.querySelectorAll(".hub-recent-item").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          openGameModal(btn.dataset.game, {
+            initialTab: "history",
+            initialEntryId: btn.dataset.entryId,
+            onUpdate: renderHub,
+          });
+        });
+      });
+    }
+
+    renderHub();
+  }
+
+  root.VaibhavHistoryUI = {
+    openGameModal,
+    initArcadeHub,
+    formatDuration,
+    formatDate,
+    formatMovesText,
+  };
+})(typeof window !== "undefined" ? window : globalThis);

@@ -1,10 +1,12 @@
-const CACHE_NAME = 'vaibhav-games-v4';
+const CACHE_NAME = 'vaibhav-games-v5';
 
 const PRECACHE_URLS = [
   './',
   'index.html',
   'site.css',
   'pwa.js',
+  'storage.js',
+  'history-ui.js',
   'manifest.webmanifest',
   'icons/icon.svg',
   'icons/icon-192.png',

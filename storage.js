@@ -1,0 +1,595 @@
+(function (root) {
+  "use strict";
+
+  const STORAGE_KEY = "vaibhav_games_data_v1";
+  const LEGACY_TTT_KEY = "vaibhav_ttt_scores_v1";
+  const MAX_HISTORY_PER_GAME = 100;
+
+  const GAME_META = {
+    arimaa: { id: "arimaa", name: "Arimaa", icon: "🐘", path: "arimaa/" },
+    chess: { id: "chess", name: "Chess", icon: "♞", path: "chess/" },
+    draughts: { id: "draughts", name: "Draughts", icon: "⛀", path: "draughts/" },
+    "tic-tac-toe": { id: "tic-tac-toe", name: "Tic-Tac-Toe", icon: "✕◯", path: "tic-tac-toe/" },
+  };
+
+  const GAME_IDS = Object.keys(GAME_META);
+
+  const DEFAULT_PREFERENCES = {
+    arimaa: { mode: "ai", difficulty: "medium", humanColor: "g", soundEnabled: true },
+    chess: { mode: "ai", difficulty: "medium", humanColor: "w", soundEnabled: true },
+    draughts: { variant: "english", mode: "ai", difficulty: "medium", humanColor: "b", soundEnabled: true },
+    "tic-tac-toe": { mode: "ai", difficulty: "medium", humanSymbol: "X", soundEnabled: true },
+  };
+
+  let memoryFallback = null;
+
+  function hasLocalStorage() {
+    try {
+      return typeof root.localStorage !== "undefined" && root.localStorage !== null;
+    } catch {
+      return false;
+    }
+  }
+
+  function createEmptyModeBucket() {
+    return { played: 0, wins: 0, losses: 0, draws: 0 };
+  }
+
+  function createEmptyGameStats(gameId) {
+    const base = {
+      gamesPlayed: 0,
+      wins: 0,
+      losses: 0,
+      draws: 0,
+      resignations: 0,
+      totalMoves: 0,
+      totalDurationMs: 0,
+      currentStreak: 0,
+      bestStreak: 0,
+      lastPlayedAt: null,
+      byMode: {
+        ai: createEmptyModeBucket(),
+        pvp: { played: 0, p1Wins: 0, p2Wins: 0, draws: 0 },
+      },
+      byDifficulty: {
+        easy: createEmptyModeBucket(),
+        medium: createEmptyModeBucket(),
+        hard: createEmptyModeBucket(),
+      },
+      byVariant: {},
+    };
+
+    if (gameId === "draughts") {
+      base.byVariant = {
+        english: createEmptyModeBucket(),
+        international: createEmptyModeBucket(),
+      };
+    }
+
+    if (gameId === "tic-tac-toe") {
+      base.scoreboard = { X: 0, O: 0, draw: 0 };
+    }
+
+    return base;
+  }
+
+  function createDefaultStore() {
+    const preferences = {};
+    const stats = {};
+    const activeGames = {};
+    const history = {};
+
+    for (const id of GAME_IDS) {
+      preferences[id] = { ...DEFAULT_PREFERENCES[id] };
+      stats[id] = createEmptyGameStats(id);
+      activeGames[id] = null;
+      history[id] = [];
+    }
+
+    return {
+      version: 1,
+      preferences,
+      stats,
+      activeGames,
+      history,
+    };
+  }
+
+  function mergeBucket(target, source) {
+    if (!source || typeof source !== "object") return target;
+    for (const key of Object.keys(target)) {
+      if (Number.isFinite(source[key]) && source[key] >= 0) {
+        target[key] = source[key];
+      }
+    }
+    return target;
+  }
+
+  function normalizeGameStats(gameId, rawStats) {
+    const fresh = createEmptyGameStats(gameId);
+    if (!rawStats || typeof rawStats !== "object") return fresh;
+
+    const numericFields = [
+      "gamesPlayed",
+      "wins",
+      "losses",
+      "draws",
+      "resignations",
+      "totalMoves",
+      "totalDurationMs",
+      "currentStreak",
+      "bestStreak",
+    ];
+    for (const field of numericFields) {
+      if (Number.isFinite(rawStats[field]) && rawStats[field] >= 0) {
+        fresh[field] = rawStats[field];
+      }
+    }
+    if (Number.isFinite(rawStats.lastPlayedAt)) {
+      fresh.lastPlayedAt = rawStats.lastPlayedAt;
+    }
+
+    if (rawStats.byMode && typeof rawStats.byMode === "object") {
+      mergeBucket(fresh.byMode.ai, rawStats.byMode.ai);
+      mergeBucket(fresh.byMode.pvp, rawStats.byMode.pvp);
+    }
+
+    if (rawStats.byDifficulty && typeof rawStats.byDifficulty === "object") {
+      for (const diff of ["easy", "medium", "hard"]) {
+        mergeBucket(fresh.byDifficulty[diff], rawStats.byDifficulty[diff]);
+      }
+    }
+
+    if (rawStats.byVariant && typeof rawStats.byVariant === "object") {
+      for (const [variantKey, variantVal] of Object.entries(rawStats.byVariant)) {
+        fresh.byVariant[variantKey] = mergeBucket(createEmptyModeBucket(), variantVal);
+      }
+    }
+
+    if (gameId === "tic-tac-toe" && rawStats.scoreboard && typeof rawStats.scoreboard === "object") {
+      fresh.scoreboard = {
+        X: Number.isFinite(rawStats.scoreboard.X) && rawStats.scoreboard.X >= 0 ? rawStats.scoreboard.X : 0,
+        O: Number.isFinite(rawStats.scoreboard.O) && rawStats.scoreboard.O >= 0 ? rawStats.scoreboard.O : 0,
+        draw: Number.isFinite(rawStats.scoreboard.draw) && rawStats.scoreboard.draw >= 0 ? rawStats.scoreboard.draw : 0,
+      };
+    }
+
+    return fresh;
+  }
+
+  function normalizeStore(raw) {
+    const store = createDefaultStore();
+    if (!raw || typeof raw !== "object") return store;
+
+    for (const id of GAME_IDS) {
+      if (raw.preferences && raw.preferences[id] && typeof raw.preferences[id] === "object") {
+        store.preferences[id] = { ...store.preferences[id], ...raw.preferences[id] };
+      }
+      if (raw.stats && raw.stats[id]) {
+        store.stats[id] = normalizeGameStats(id, raw.stats[id]);
+      }
+      if (raw.activeGames && raw.activeGames[id] && typeof raw.activeGames[id] === "object") {
+        store.activeGames[id] = raw.activeGames[id];
+      }
+      if (raw.history && Array.isArray(raw.history[id])) {
+        store.history[id] = raw.history[id]
+          .filter((entry) => entry && typeof entry === "object" && entry.id)
+          .slice(0, MAX_HISTORY_PER_GAME);
+      }
+    }
+
+    return store;
+  }
+
+  function readLegacyTttScores() {
+    if (!hasLocalStorage()) return null;
+    try {
+      const raw = root.localStorage.getItem(LEGACY_TTT_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      return {
+        X: Number.isFinite(parsed.X) && parsed.X >= 0 ? parsed.X : 0,
+        O: Number.isFinite(parsed.O) && parsed.O >= 0 ? parsed.O : 0,
+        draw: Number.isFinite(parsed.draw) && parsed.draw >= 0 ? parsed.draw : 0,
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  function syncLegacyTttScores(scoreboard) {
+    if (!hasLocalStorage() || !scoreboard) return;
+    try {
+      root.localStorage.setItem(LEGACY_TTT_KEY, JSON.stringify(scoreboard));
+    } catch {
+      // Ignore storage errors in restricted contexts.
+    }
+  }
+
+  function loadStore() {
+    if (!hasLocalStorage()) {
+      if (!memoryFallback) memoryFallback = createDefaultStore();
+      return normalizeStore(memoryFallback);
+    }
+
+    try {
+      const raw = root.localStorage.getItem(STORAGE_KEY);
+      if (!raw) {
+        const fresh = createDefaultStore();
+        const legacy = readLegacyTttScores();
+        if (legacy) {
+          fresh.stats["tic-tac-toe"].scoreboard = legacy;
+        }
+        return fresh;
+      }
+      const parsed = JSON.parse(raw);
+      const normalized = normalizeStore(parsed);
+      return normalized;
+    } catch {
+      return createDefaultStore();
+    }
+  }
+
+  function trimHistoryForQuota(store) {
+    let trimmed = false;
+    for (const id of GAME_IDS) {
+      if (store.history[id].length > 10) {
+        store.history[id] = store.history[id].slice(0, Math.floor(store.history[id].length / 2));
+        trimmed = true;
+      }
+    }
+    return trimmed;
+  }
+
+  function saveStore(store) {
+    memoryFallback = store;
+    if (!hasLocalStorage()) return true;
+
+    try {
+      root.localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
+      return true;
+    } catch {
+      // Attempt graceful quota recovery by trimming old history entries.
+      try {
+        if (trimHistoryForQuota(store)) {
+          root.localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
+          return true;
+        }
+      } catch {
+        // Ignore storage errors in restricted browsing contexts.
+      }
+      return false;
+    }
+  }
+
+  function generateId() {
+    return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+  }
+
+  function getPreferences(gameId) {
+    if (!GAME_META[gameId]) return {};
+    const store = loadStore();
+    return { ...DEFAULT_PREFERENCES[gameId], ...store.preferences[gameId] };
+  }
+
+  function savePreferences(gameId, prefs) {
+    if (!GAME_META[gameId] || !prefs || typeof prefs !== "object") return false;
+    const store = loadStore();
+    store.preferences[gameId] = { ...store.preferences[gameId], ...prefs };
+    return saveStore(store);
+  }
+
+  function getActiveGame(gameId) {
+    if (!GAME_META[gameId]) return null;
+    const store = loadStore();
+    return store.activeGames[gameId] || null;
+  }
+
+  function saveActiveGame(gameId, activeState) {
+    if (!GAME_META[gameId]) return false;
+    const store = loadStore();
+    store.activeGames[gameId] = activeState || null;
+    return saveStore(store);
+  }
+
+  function clearActiveGame(gameId) {
+    if (!GAME_META[gameId]) return false;
+    const store = loadStore();
+    store.activeGames[gameId] = null;
+    return saveStore(store);
+  }
+
+  function hasResumableGame(gameId) {
+    const active = getActiveGame(gameId);
+    if (!active || active.isFinished) return false;
+    return Boolean(active.hasProgress);
+  }
+
+  function getStats(gameId) {
+    if (!GAME_META[gameId]) return null;
+    const store = loadStore();
+    return store.stats[gameId];
+  }
+
+  function getAllStats() {
+    const store = loadStore();
+    return store.stats;
+  }
+
+  function getAggregateStats() {
+    const store = loadStore();
+    const agg = {
+      gamesPlayed: 0,
+      wins: 0,
+      losses: 0,
+      draws: 0,
+      aiPlayed: 0,
+      pvpPlayed: 0,
+      resignations: 0,
+      totalMoves: 0,
+      totalDurationMs: 0,
+      bestStreak: 0,
+      lastPlayedAt: null,
+    };
+
+    for (const id of GAME_IDS) {
+      const s = store.stats[id];
+      agg.gamesPlayed += s.gamesPlayed;
+      agg.wins += s.wins;
+      agg.losses += s.losses;
+      agg.draws += s.draws;
+      agg.aiPlayed += s.byMode.ai.played;
+      agg.pvpPlayed += s.byMode.pvp.played;
+      agg.resignations += s.resignations;
+      agg.totalMoves += s.totalMoves;
+      agg.totalDurationMs += s.totalDurationMs;
+      if (s.bestStreak > agg.bestStreak) agg.bestStreak = s.bestStreak;
+      if (s.lastPlayedAt && (!agg.lastPlayedAt || s.lastPlayedAt > agg.lastPlayedAt)) {
+        agg.lastPlayedAt = s.lastPlayedAt;
+      }
+    }
+
+    return agg;
+  }
+
+  function getScoreboard(gameId) {
+    const store = loadStore();
+    const s = store.stats[gameId];
+    if (!s || !s.scoreboard) return { X: 0, O: 0, draw: 0 };
+    return { ...s.scoreboard };
+  }
+
+  function setScoreboard(gameId, scoreboard) {
+    if (!GAME_META[gameId]) return false;
+    const store = loadStore();
+    const clean = {
+      X: Number.isFinite(scoreboard?.X) && scoreboard.X >= 0 ? scoreboard.X : 0,
+      O: Number.isFinite(scoreboard?.O) && scoreboard.O >= 0 ? scoreboard.O : 0,
+      draw: Number.isFinite(scoreboard?.draw) && scoreboard.draw >= 0 ? scoreboard.draw : 0,
+    };
+    store.stats[gameId].scoreboard = clean;
+    if (gameId === "tic-tac-toe") {
+      syncLegacyTttScores(clean);
+    }
+    return saveStore(store);
+  }
+
+  function recordCompletedGame(gameId, record) {
+    if (!GAME_META[gameId] || !record || typeof record !== "object") return null;
+
+    const store = loadStore();
+    const stats = store.stats[gameId];
+    const now = Number.isFinite(record.endedAt) ? record.endedAt : Date.now();
+    const startedAt = Number.isFinite(record.startedAt) ? record.startedAt : now;
+    const durationMs = Math.max(0, Number.isFinite(record.durationMs) ? record.durationMs : now - startedAt);
+    const moveCount = Math.max(0, Number.isFinite(record.moveCount) ? record.moveCount : (Array.isArray(record.moves) ? record.moves.length : 0));
+    const mode = record.mode === "pvp" ? "pvp" : "ai";
+    const difficulty = mode === "ai" && ["easy", "medium", "hard"].includes(record.difficulty)
+      ? record.difficulty
+      : null;
+
+    stats.gamesPlayed += 1;
+    stats.totalMoves += moveCount;
+    stats.totalDurationMs += durationMs;
+    stats.lastPlayedAt = now;
+    if (record.endReason === "resignation") {
+      stats.resignations += 1;
+    }
+
+    if (mode === "ai") {
+      stats.byMode.ai.played += 1;
+      const diffBucket = difficulty ? stats.byDifficulty[difficulty] : null;
+      if (diffBucket) diffBucket.played += 1;
+
+      if (record.outcomeForUser === "win") {
+        stats.wins += 1;
+        stats.byMode.ai.wins += 1;
+        if (diffBucket) diffBucket.wins += 1;
+        stats.currentStreak += 1;
+        if (stats.currentStreak > stats.bestStreak) {
+          stats.bestStreak = stats.currentStreak;
+        }
+      } else if (record.outcomeForUser === "loss") {
+        stats.losses += 1;
+        stats.byMode.ai.losses += 1;
+        if (diffBucket) diffBucket.losses += 1;
+        stats.currentStreak = 0;
+      } else {
+        stats.draws += 1;
+        stats.byMode.ai.draws += 1;
+        if (diffBucket) diffBucket.draws += 1;
+      }
+    } else {
+      stats.byMode.pvp.played += 1;
+      if (record.outcomeForUser === "p1_win") {
+        stats.byMode.pvp.p1Wins += 1;
+      } else if (record.outcomeForUser === "p2_win") {
+        stats.byMode.pvp.p2Wins += 1;
+      } else {
+        stats.draws += 1;
+        stats.byMode.pvp.draws += 1;
+      }
+    }
+
+    if (record.variant) {
+      if (!stats.byVariant[record.variant]) {
+        stats.byVariant[record.variant] = createEmptyModeBucket();
+      }
+      const vb = stats.byVariant[record.variant];
+      vb.played += 1;
+      if (record.outcomeForUser === "win") vb.wins += 1;
+      else if (record.outcomeForUser === "loss") vb.losses += 1;
+      else if (record.outcomeForUser === "draw") vb.draws += 1;
+    }
+
+    const entry = {
+      id: generateId(),
+      game: gameId,
+      variant: record.variant || null,
+      mode,
+      difficulty,
+      humanSide: record.humanSide || null,
+      winnerSide: record.winnerSide || null,
+      outcomeForUser: record.outcomeForUser || "draw",
+      endReason: record.endReason || "finished",
+      resultLabel: record.resultLabel || "Game finished",
+      moveCount,
+      moves: Array.isArray(record.moves) ? record.moves.slice(0, 1000) : [],
+      finalBoard: record.finalBoard || null,
+      startedAt,
+      endedAt: now,
+      durationMs,
+    };
+
+    store.history[gameId].unshift(entry);
+    if (store.history[gameId].length > MAX_HISTORY_PER_GAME) {
+      store.history[gameId] = store.history[gameId].slice(0, MAX_HISTORY_PER_GAME);
+    }
+
+    saveStore(store);
+    return entry;
+  }
+
+  function getHistory(gameId) {
+    if (!GAME_META[gameId]) return [];
+    const store = loadStore();
+    return store.history[gameId] || [];
+  }
+
+  function getAllHistory(limit = 50) {
+    const store = loadStore();
+    const combined = [];
+    for (const id of GAME_IDS) {
+      for (const entry of store.history[id]) {
+        combined.push(entry);
+      }
+    }
+    combined.sort((a, b) => (b.endedAt || 0) - (a.endedAt || 0));
+    return limit > 0 ? combined.slice(0, limit) : combined;
+  }
+
+  function deleteHistoryEntry(gameId, entryId) {
+    if (!GAME_META[gameId] || !entryId) return false;
+    const store = loadStore();
+    const before = store.history[gameId].length;
+    store.history[gameId] = store.history[gameId].filter((e) => e.id !== entryId);
+    if (store.history[gameId].length === before) return false;
+    return saveStore(store);
+  }
+
+  function clearGameData(gameId, options = {}) {
+    if (!GAME_META[gameId]) return false;
+    const { stats = true, history = true, active = false } = options;
+    const store = loadStore();
+
+    if (stats) {
+      const preservedScoreboard =
+        gameId === "tic-tac-toe" && options.keepScoreboard
+          ? store.stats[gameId].scoreboard
+          : { X: 0, O: 0, draw: 0 };
+      store.stats[gameId] = createEmptyGameStats(gameId);
+      if (gameId === "tic-tac-toe") {
+        store.stats[gameId].scoreboard = preservedScoreboard;
+        syncLegacyTttScores(preservedScoreboard);
+      }
+    }
+    if (history) {
+      store.history[gameId] = [];
+    }
+    if (active) {
+      store.activeGames[gameId] = null;
+    }
+    return saveStore(store);
+  }
+
+  function clearAllData() {
+    const fresh = createDefaultStore();
+    syncLegacyTttScores({ X: 0, O: 0, draw: 0 });
+    return saveStore(fresh);
+  }
+
+  function exportAllData() {
+    const store = loadStore();
+    return JSON.stringify(
+      {
+        app: "Vaibhav Games",
+        version: 1,
+        exportedAt: new Date().toISOString(),
+        data: store,
+      },
+      null,
+      2
+    );
+  }
+
+  function importAllData(jsonText) {
+    try {
+      const parsed = JSON.parse(jsonText);
+      const rawData = parsed && parsed.data ? parsed.data : parsed;
+      if (!rawData || typeof rawData !== "object" || (!rawData.stats && !rawData.history && !rawData.preferences)) {
+        return { ok: false, error: "Invalid Vaibhav Games backup file." };
+      }
+      const normalized = normalizeStore(rawData);
+      saveStore(normalized);
+      if (normalized.stats["tic-tac-toe"] && normalized.stats["tic-tac-toe"].scoreboard) {
+        syncLegacyTttScores(normalized.stats["tic-tac-toe"].scoreboard);
+      }
+      const totalGames = GAME_IDS.reduce((sum, id) => sum + normalized.history[id].length, 0);
+      return { ok: true, totalGames };
+    } catch {
+      return { ok: false, error: "Could not parse JSON backup file." };
+    }
+  }
+
+  const api = {
+    STORAGE_KEY,
+    LEGACY_TTT_KEY,
+    MAX_HISTORY_PER_GAME,
+    GAME_META,
+    GAME_IDS,
+    getPreferences,
+    savePreferences,
+    getActiveGame,
+    saveActiveGame,
+    clearActiveGame,
+    hasResumableGame,
+    getStats,
+    getAllStats,
+    getAggregateStats,
+    getScoreboard,
+    setScoreboard,
+    recordCompletedGame,
+    getHistory,
+    getAllHistory,
+    deleteHistoryEntry,
+    clearGameData,
+    clearAllData,
+    exportAllData,
+    importAllData,
+  };
+
+  if (typeof module !== "undefined" && module.exports) {
+    module.exports = api;
+  }
+  root.VaibhavStorage = api;
+})(typeof window !== "undefined" ? window : globalThis);

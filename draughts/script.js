@@ -2,6 +2,14 @@
   "use strict";
 
   const Engine = window.DraughtsEngine;
+  const Storage = window.VaibhavStorage || null;
+  const HistoryUI = window.VaibhavHistoryUI || null;
+  const GAME_ID = "draughts";
+
+  const initialPrefs = Storage
+    ? Storage.getPreferences(GAME_ID)
+    : { variant: "english", mode: "ai", difficulty: "medium", humanColor: "b", soundEnabled: true };
+  const initialVariant = initialPrefs.variant === "international" ? "international" : "english";
 
   function pieceSvg(color, isKing) {
     const isWhite = color === "w";
@@ -27,19 +35,23 @@
   }
 
   const state = {
-    variant: "english",
-    game: Engine.createGame("english"),
-    mode: "ai", // "ai" | "pvp"
-    difficulty: "medium", // "easy" | "medium" | "hard"
-    humanColor: "b",
+    variant: initialVariant,
+    game: Engine.createGame(initialVariant),
+    mode: initialPrefs.mode === "pvp" ? "pvp" : "ai", // "ai" | "pvp"
+    difficulty: ["easy", "medium", "hard"].includes(initialPrefs.difficulty) ? initialPrefs.difficulty : "medium",
+    humanColor: initialPrefs.humanColor === "w" || initialPrefs.humanColor === "b"
+      ? initialPrefs.humanColor
+      : Engine.getVariantConfig(initialVariant).firstTurn,
     flipped: false,
     selectedSq: null,
     jumpState: null, // { currentSq, stepIndex, moves }
     isAiThinking: false,
     aiTimerId: null,
-    soundEnabled: true,
+    soundEnabled: initialPrefs.soundEnabled !== false,
     audioCtx: null,
     dragFrom: null,
+    startedAt: Date.now(),
+    recorded: false,
   };
 
   const boardEl = document.getElementById("board");
@@ -61,8 +73,135 @@
   const flipBtn = document.getElementById("flip-btn");
   const resignBtn = document.getElementById("resign-btn");
   const newGameBtn = document.getElementById("new-game-btn");
+  const statsBtn = document.getElementById("stats-btn");
   const soundToggleBtn = document.getElementById("sound-toggle");
   const soundIconEl = document.getElementById("sound-icon");
+
+  function savePreferences() {
+    if (!Storage) return;
+    Storage.savePreferences(GAME_ID, {
+      variant: state.variant,
+      mode: state.mode,
+      difficulty: state.difficulty,
+      humanColor: state.humanColor,
+      soundEnabled: state.soundEnabled,
+    });
+  }
+
+  function serializeGame(g) {
+    return {
+      variant: g.variant,
+      board: g.board,
+      turn: g.turn,
+      status: g.status,
+      winner: g.winner,
+      endReason: g.endReason,
+      noProgressPlies: g.noProgressPlies,
+      history: g.history,
+      undoStack: g.undoStack,
+      captured: g.captured,
+      positionCounts: Array.from(g.positionCounts.entries()),
+    };
+  }
+
+  function deserializeGame(savedGame) {
+    const variant = savedGame.variant === "international" ? "international" : "english";
+    return {
+      variant,
+      config: Engine.getVariantConfig(variant),
+      board: savedGame.board,
+      turn: savedGame.turn,
+      status: savedGame.status,
+      winner: savedGame.winner,
+      endReason: savedGame.endReason,
+      noProgressPlies: Number.isFinite(savedGame.noProgressPlies) ? savedGame.noProgressPlies : 0,
+      history: Array.isArray(savedGame.history) ? savedGame.history : [],
+      undoStack: Array.isArray(savedGame.undoStack) ? savedGame.undoStack : [],
+      captured: savedGame.captured || { w: [], b: [] },
+      positionCounts: new Map(Array.isArray(savedGame.positionCounts) ? savedGame.positionCounts : []),
+    };
+  }
+
+  function persistActiveGame() {
+    if (!Storage) return;
+    const g = state.game;
+    Storage.saveActiveGame(GAME_ID, {
+      variant: state.variant,
+      mode: state.mode,
+      difficulty: state.difficulty,
+      humanColor: state.humanColor,
+      flipped: state.flipped,
+      startedAt: state.startedAt,
+      recorded: state.recorded,
+      hasProgress: g.history.length > 0 && g.status === "playing",
+      isFinished: g.status !== "playing",
+      game: serializeGame(g),
+      savedAt: Date.now(),
+    });
+  }
+
+  function buildResultSummary(g) {
+    if (g.status === "win") {
+      const winnerLabel = colorName(g.winner);
+      const loserLabel = colorName(g.winner === "w" ? "b" : "w");
+      const reason =
+        g.endReason === "resignation"
+          ? `${loserLabel} resigned`
+          : g.endReason === "no_moves"
+            ? "no moves left"
+            : "all pieces captured";
+      if (state.mode === "ai") {
+        const aiReason =
+          g.endReason === "resignation"
+            ? (g.winner === state.humanColor ? "AI resigned" : "you resigned")
+            : reason;
+        return g.winner === state.humanColor
+          ? `You win (${winnerLabel}) — ${aiReason}`
+          : `AI wins (${winnerLabel}) — ${aiReason}`;
+      }
+      return `${winnerLabel} wins — ${reason}`;
+    }
+    if (g.status === "draw_repetition") return "Draw by threefold repetition";
+    if (g.status === "draw_no_progress") {
+      return g.variant === "international" ? "Draw by 25-move king rule" : "Draw by 40-move rule";
+    }
+    return "Game finished";
+  }
+
+  function recordOutcomeIfNeeded() {
+    const g = state.game;
+    if (!Storage || state.recorded || g.status === "playing") return;
+    state.recorded = true;
+
+    let outcomeForUser = "draw";
+    if (g.status === "win" && g.winner) {
+      if (state.mode === "ai") {
+        outcomeForUser = g.winner === state.humanColor ? "win" : "loss";
+      } else {
+        outcomeForUser = g.winner === g.config.firstTurn ? "p1_win" : "p2_win";
+      }
+    }
+
+    Storage.recordCompletedGame(GAME_ID, {
+      variant: g.variant,
+      mode: state.mode,
+      difficulty: state.mode === "ai" ? state.difficulty : null,
+      humanSide: state.mode === "ai" ? state.humanColor : null,
+      winnerSide: g.winner || null,
+      firstPlayerSide: g.config.firstTurn,
+      outcomeForUser,
+      endReason: g.endReason || g.status,
+      resultLabel: buildResultSummary(g),
+      moveCount: g.history.length,
+      moves: g.history.map((h) => h.notation),
+      finalBoard: {
+        size: g.config.size,
+        cells: g.board.map((p) => (p ? p.color + (p.king ? "K" : "M") : null)),
+      },
+      startedAt: state.startedAt,
+      endedAt: Date.now(),
+    });
+  }
 
   function colorName(color) {
     return color === "w" ? "White" : "Black";
@@ -486,6 +625,8 @@
     clearSelection();
     const entry = Engine.makeMove(state.game, move, true);
     playSoundForMove(entry);
+    recordOutcomeIfNeeded();
+    persistActiveGame();
     renderAll();
     scheduleAiIfNeeded();
   }
@@ -590,8 +731,57 @@
     state.game = Engine.createGame(state.variant);
     updateColorPickerLabels();
     state.flipped = state.mode === "ai" && state.humanColor !== state.game.config.firstTurn;
+    state.startedAt = Date.now();
+    state.recorded = false;
+    persistActiveGame();
     renderAll();
     scheduleAiIfNeeded();
+  }
+
+  function syncSegmentedButtons(selector, dataKey, value) {
+    document.querySelectorAll(selector).forEach((btn) => {
+      const active = btn.dataset[dataKey] === value;
+      btn.classList.toggle("active", active);
+      btn.setAttribute("aria-pressed", String(active));
+    });
+  }
+
+  function syncSoundButton() {
+    soundToggleBtn.setAttribute("aria-pressed", String(state.soundEnabled));
+    soundToggleBtn.title = state.soundEnabled ? "Sound On" : "Sound Off";
+    soundIconEl.textContent = state.soundEnabled ? "🔊" : "🔇";
+  }
+
+  function restoreSavedOrStartNew() {
+    const saved = Storage ? Storage.getActiveGame(GAME_ID) : null;
+    if (
+      saved &&
+      saved.game &&
+      Array.isArray(saved.game.board) &&
+      Array.isArray(saved.game.history) &&
+      saved.game.history.length > 0
+    ) {
+      state.variant = saved.variant === "international" ? "international" : "english";
+      state.mode = saved.mode === "pvp" ? "pvp" : "ai";
+      state.difficulty = ["easy", "medium", "hard"].includes(saved.difficulty) ? saved.difficulty : "medium";
+      state.humanColor = saved.humanColor === "w" || saved.humanColor === "b"
+        ? saved.humanColor
+        : Engine.getVariantConfig(state.variant).firstTurn;
+      state.flipped = Boolean(saved.flipped);
+      state.startedAt = Number.isFinite(saved.startedAt) ? saved.startedAt : Date.now();
+      state.recorded = Boolean(saved.recorded);
+      state.game = deserializeGame(saved.game);
+
+      syncSegmentedButtons("[data-variant]", "variant", state.variant);
+      syncSegmentedButtons("[data-mode]", "mode", state.mode);
+      syncSegmentedButtons("[data-difficulty]", "difficulty", state.difficulty);
+      updateColorPickerLabels();
+      renderAll();
+      scheduleAiIfNeeded();
+      return;
+    }
+
+    startNewGame();
   }
 
   function cancelJumpOrUndo() {
@@ -615,6 +805,7 @@
       Engine.undoMove(state.game, true);
     }
 
+    persistActiveGame();
     renderAll();
     scheduleAiIfNeeded();
   }
@@ -632,6 +823,7 @@
           other.setAttribute("aria-pressed", String(active));
         });
         onChange();
+        savePreferences();
       });
     });
   }
@@ -658,6 +850,7 @@
 
   flipBtn.addEventListener("click", () => {
     state.flipped = !state.flipped;
+    persistActiveGame();
     renderAll();
   });
 
@@ -671,6 +864,8 @@
     if (Engine.resignGame(state.game, loser)) {
       playTone(349.23, 0.14, "sine", 0);
       playTone(293.66, 0.2, "sine", 0.12);
+      recordOutcomeIfNeeded();
+      persistActiveGame();
       renderAll();
     }
   });
@@ -679,10 +874,19 @@
 
   soundToggleBtn.addEventListener("click", () => {
     state.soundEnabled = !state.soundEnabled;
-    soundToggleBtn.setAttribute("aria-pressed", String(state.soundEnabled));
-    soundToggleBtn.title = state.soundEnabled ? "Sound On" : "Sound Off";
-    soundIconEl.textContent = state.soundEnabled ? "🔊" : "🔇";
+    savePreferences();
+    syncSoundButton();
   });
 
-  startNewGame();
+  if (statsBtn && HistoryUI) {
+    statsBtn.addEventListener("click", () => {
+      HistoryUI.openGameModal(GAME_ID, { initialTab: "stats" });
+    });
+  }
+
+  syncSegmentedButtons("[data-variant]", "variant", state.variant);
+  syncSegmentedButtons("[data-mode]", "mode", state.mode);
+  syncSegmentedButtons("[data-difficulty]", "difficulty", state.difficulty);
+  syncSoundButton();
+  restoreSavedOrStartNew();
 })();

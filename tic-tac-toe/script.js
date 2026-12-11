@@ -138,16 +138,35 @@ function chooseAiMove(board, aiMark, difficulty) {
 }
 
 if (typeof document !== "undefined") {
+  const Storage = window.VaibhavStorage || null;
+  const HistoryUI = window.VaibhavHistoryUI || null;
+  const GAME_ID = "tic-tac-toe";
+
+  function loadPreferences() {
+    if (Storage) {
+      return Storage.getPreferences(GAME_ID);
+    }
+    return { mode: "ai", difficulty: "medium", humanSymbol: "X", soundEnabled: true };
+  }
+
+  const initialPrefs = loadPreferences();
+
   const state = {
     board: Array(9).fill(null),
     currentTurn: "X",
-    mode: "ai", // "ai" | "pvp"
-    difficulty: "medium", // "easy" | "medium" | "hard"
-    humanSymbol: "X",
+    mode: initialPrefs.mode || "ai", // "ai" | "pvp"
+    difficulty: initialPrefs.difficulty || "medium", // "easy" | "medium" | "hard"
+    humanSymbol: initialPrefs.humanSymbol || "X",
     isGameOver: false,
     isAiThinking: false,
-    soundEnabled: true,
+    soundEnabled: initialPrefs.soundEnabled !== false,
     scores: loadScores(),
+    moves: [], // { index, mark, notation }
+    winLine: [],
+    winner: null,
+    endReason: null,
+    startedAt: Date.now(),
+    recorded: false,
     aiTimerId: null,
     audioCtx: null,
   };
@@ -155,6 +174,8 @@ if (typeof document !== "undefined") {
   const boardEl = document.getElementById("board");
   const cells = Array.from(document.querySelectorAll(".cell"));
   const statusEl = document.getElementById("status");
+  const moveListEl = document.getElementById("move-list");
+  const moveCountEl = document.getElementById("move-count");
   const scoreXEl = document.getElementById("score-x");
   const scoreOEl = document.getElementById("score-o");
   const scoreDrawEl = document.getElementById("score-draw");
@@ -165,10 +186,14 @@ if (typeof document !== "undefined") {
   const newRoundBtn = document.getElementById("new-round-btn");
   const resignBtn = document.getElementById("resign-btn");
   const resetScoresBtn = document.getElementById("reset-scores-btn");
+  const statsBtn = document.getElementById("stats-btn");
   const soundToggleBtn = document.getElementById("sound-toggle");
   const soundIconEl = document.getElementById("sound-icon");
 
   function loadScores() {
+    if (Storage) {
+      return Storage.getScoreboard(GAME_ID);
+    }
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (!raw) {
@@ -186,11 +211,122 @@ if (typeof document !== "undefined") {
   }
 
   function saveScores() {
+    if (Storage) {
+      Storage.setScoreboard(GAME_ID, state.scores);
+      return;
+    }
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state.scores));
     } catch {
       // Ignore storage errors in restricted browsing contexts.
     }
+  }
+
+  function savePreferences() {
+    if (!Storage) return;
+    Storage.savePreferences(GAME_ID, {
+      mode: state.mode,
+      difficulty: state.difficulty,
+      humanSymbol: state.humanSymbol,
+      soundEnabled: state.soundEnabled,
+    });
+  }
+
+  function persistActiveGame() {
+    if (!Storage) return;
+    Storage.saveActiveGame(GAME_ID, {
+      board: state.board,
+      currentTurn: state.currentTurn,
+      mode: state.mode,
+      difficulty: state.difficulty,
+      humanSymbol: state.humanSymbol,
+      isGameOver: state.isGameOver,
+      isFinished: state.isGameOver,
+      hasProgress: state.moves.length > 0 && !state.isGameOver,
+      moves: state.moves,
+      winLine: state.winLine,
+      winner: state.winner,
+      endReason: state.endReason,
+      startedAt: state.startedAt,
+      recorded: state.recorded,
+      savedAt: Date.now(),
+    });
+  }
+
+  function formatMoveNotation(index, mark) {
+    const row = Math.floor(index / 3) + 1;
+    const col = (index % 3) + 1;
+    return `${mark} → R${row},C${col}`;
+  }
+
+  function renderMoveHistory() {
+    if (!moveListEl || !moveCountEl) return;
+    const count = state.moves.length;
+    moveCountEl.textContent = `${count} ${count === 1 ? "move" : "moves"}`;
+
+    if (count === 0) {
+      moveListEl.innerHTML = `<li class="move-empty">No moves yet</li>`;
+      return;
+    }
+
+    moveListEl.innerHTML = state.moves
+      .map((m, idx) => {
+        const cls = m.mark === "X" ? "mark-x" : "mark-o";
+        const row = Math.floor(m.index / 3) + 1;
+        const col = (m.index % 3) + 1;
+        return `<li class="move-row"><span class="move-num">${idx + 1}.</span><span><span class="${cls}">${m.mark}</span> → Row ${row}, Col ${col}</span></li>`;
+      })
+      .join("");
+    moveListEl.scrollTop = moveListEl.scrollHeight;
+  }
+
+  function recordOutcomeIfNeeded() {
+    if (!Storage || state.recorded) return;
+    state.recorded = true;
+
+    let outcomeForUser = "draw";
+    if (state.winner) {
+      if (state.mode === "ai") {
+        outcomeForUser = state.winner === state.humanSymbol ? "win" : "loss";
+      } else {
+        outcomeForUser = state.winner === "X" ? "p1_win" : "p2_win";
+      }
+    }
+
+    let resultLabel = "Draw";
+    if (state.endReason === "resignation") {
+      const loser = state.winner === "X" ? "O" : "X";
+      if (state.mode === "ai") {
+        resultLabel = `AI (${state.winner}) wins — you resigned`;
+      } else {
+        resultLabel = `Player ${state.winner} wins — Player ${loser} resigned`;
+      }
+    } else if (state.winner) {
+      if (state.mode === "ai") {
+        resultLabel =
+          state.winner === state.humanSymbol
+            ? `You win (${state.winner})`
+            : `AI wins (${state.winner})`;
+      } else {
+        resultLabel = `Player ${state.winner} wins`;
+      }
+    }
+
+    Storage.recordCompletedGame(GAME_ID, {
+      mode: state.mode,
+      difficulty: state.mode === "ai" ? state.difficulty : null,
+      humanSide: state.mode === "ai" ? state.humanSymbol : null,
+      winnerSide: state.winner,
+      firstPlayerSide: "X",
+      outcomeForUser,
+      endReason: state.endReason || (state.winner ? "win" : "draw"),
+      resultLabel,
+      moveCount: state.moves.length,
+      moves: state.moves.map((m) => m.notation),
+      finalBoard: [...state.board],
+      startedAt: state.startedAt,
+      endedAt: Date.now(),
+    });
   }
 
   function playTone(frequency, duration, type = "sine", delay = 0) {
@@ -323,11 +459,16 @@ if (typeof document !== "undefined") {
 
     if (winResult) {
       const { winner, line } = winResult;
+      state.winner = winner;
+      state.winLine = [...line];
+      state.endReason = "win";
       state.scores[winner] += 1;
       saveScores();
       renderScores();
       renderBoard(line);
       playWinSound();
+      recordOutcomeIfNeeded();
+      persistActiveGame();
 
       const markSpan = `<span class="mark-${winner.toLowerCase()}">${winner}</span>`;
       if (state.mode === "ai") {
@@ -342,11 +483,16 @@ if (typeof document !== "undefined") {
       return;
     }
 
+    state.winner = null;
+    state.winLine = [];
+    state.endReason = "draw";
     state.scores.draw += 1;
     saveScores();
     renderScores();
     renderBoard();
     playDrawSound();
+    recordOutcomeIfNeeded();
+    persistActiveGame();
     renderStatus("It's a draw!");
   }
 
@@ -357,6 +503,11 @@ if (typeof document !== "undefined") {
 
     const mark = state.currentTurn;
     state.board[index] = mark;
+    state.moves.push({
+      index,
+      mark,
+      notation: formatMoveNotation(index, mark),
+    });
 
     const cell = cells[index];
     cell.classList.remove("placed");
@@ -364,6 +515,7 @@ if (typeof document !== "undefined") {
     cell.classList.add("placed");
 
     playMoveSound(mark);
+    renderMoveHistory();
 
     const winResult = checkWinner(state.board);
     if (winResult) {
@@ -377,6 +529,7 @@ if (typeof document !== "undefined") {
     }
 
     state.currentTurn = mark === "X" ? "O" : "X";
+    persistActiveGame();
     scheduleAiTurnIfNeeded();
   }
 
@@ -413,12 +566,17 @@ if (typeof document !== "undefined") {
 
     const loser = state.mode === "ai" ? state.humanSymbol : state.currentTurn;
     const winner = loser === "X" ? "O" : "X";
+    state.winner = winner;
+    state.winLine = [];
+    state.endReason = "resignation";
 
     state.scores[winner] += 1;
     saveScores();
     renderScores();
     renderBoard();
     playResignSound();
+    recordOutcomeIfNeeded();
+    persistActiveGame();
 
     const winnerSpan = `<span class="mark-${winner.toLowerCase()}">${winner}</span>`;
     const loserSpan = `<span class="mark-${loser.toLowerCase()}">${loser}</span>`;
@@ -435,10 +593,87 @@ if (typeof document !== "undefined") {
     state.currentTurn = "X";
     state.isGameOver = false;
     state.isAiThinking = false;
+    state.moves = [];
+    state.winLine = [];
+    state.winner = null;
+    state.endReason = null;
+    state.startedAt = Date.now();
+    state.recorded = false;
 
     cells.forEach((cell) => cell.classList.remove("placed", "win", "x", "o"));
     updateLabels();
+    renderMoveHistory();
+    persistActiveGame();
     scheduleAiTurnIfNeeded();
+  }
+
+  function syncSegmentedButtons(selector, dataKey, value) {
+    document.querySelectorAll(selector).forEach((btn) => {
+      const isActive = btn.dataset[dataKey] === value;
+      btn.classList.toggle("active", isActive);
+      btn.setAttribute("aria-pressed", String(isActive));
+    });
+  }
+
+  function syncSoundButton() {
+    soundToggleBtn.setAttribute("aria-pressed", String(state.soundEnabled));
+    soundToggleBtn.title = state.soundEnabled ? "Sound On" : "Sound Off";
+    soundIconEl.textContent = state.soundEnabled ? "🔊" : "🔇";
+  }
+
+  function restoreSavedOrStartNew() {
+    const saved = Storage ? Storage.getActiveGame(GAME_ID) : null;
+    if (saved && Array.isArray(saved.board) && saved.board.length === 9 && Array.isArray(saved.moves) && saved.moves.length > 0) {
+      state.board = saved.board.slice();
+      state.currentTurn = saved.currentTurn === "O" ? "O" : "X";
+      state.mode = saved.mode === "pvp" ? "pvp" : "ai";
+      state.difficulty = ["easy", "medium", "hard"].includes(saved.difficulty) ? saved.difficulty : "medium";
+      state.humanSymbol = saved.humanSymbol === "O" ? "O" : "X";
+      state.isGameOver = Boolean(saved.isGameOver);
+      state.moves = saved.moves.slice();
+      state.winLine = Array.isArray(saved.winLine) ? saved.winLine : [];
+      state.winner = saved.winner || null;
+      state.endReason = saved.endReason || null;
+      state.startedAt = Number.isFinite(saved.startedAt) ? saved.startedAt : Date.now();
+      state.recorded = Boolean(saved.recorded);
+
+      syncSegmentedButtons("[data-mode]", "mode", state.mode);
+      syncSegmentedButtons("[data-difficulty]", "difficulty", state.difficulty);
+      syncSegmentedButtons("[data-symbol]", "symbol", state.humanSymbol);
+      updateLabels();
+      renderMoveHistory();
+
+      if (state.isGameOver) {
+        renderBoard(state.winLine);
+        if (state.endReason === "resignation" && state.winner) {
+          const loser = state.winner === "X" ? "O" : "X";
+          const winnerSpan = `<span class="mark-${state.winner.toLowerCase()}">${state.winner}</span>`;
+          const loserSpan = `<span class="mark-${loser.toLowerCase()}">${loser}</span>`;
+          renderStatus(
+            state.mode === "ai"
+              ? `AI (${winnerSpan}) wins — you resigned!`
+              : `Player ${winnerSpan} wins — Player ${loserSpan} resigned!`
+          );
+        } else if (state.winner) {
+          const markSpan = `<span class="mark-${state.winner.toLowerCase()}">${state.winner}</span>`;
+          renderStatus(
+            state.mode === "ai"
+              ? state.winner === state.humanSymbol
+                ? `You win (${markSpan})!`
+                : `AI wins (${markSpan})!`
+              : `Player ${markSpan} wins!`
+          );
+        } else {
+          renderStatus("It's a draw!");
+        }
+        return;
+      }
+
+      scheduleAiTurnIfNeeded();
+      return;
+    }
+
+    startNewRound();
   }
 
   function bindSegmentedGroup(selector, dataKey, stateKey, onChange) {
@@ -455,6 +690,7 @@ if (typeof document !== "undefined") {
           other.classList.toggle("active", isActive);
           other.setAttribute("aria-pressed", String(isActive));
         });
+        savePreferences();
         onChange();
       });
     });
@@ -506,13 +742,28 @@ if (typeof document !== "undefined") {
 
   soundToggleBtn.addEventListener("click", () => {
     state.soundEnabled = !state.soundEnabled;
-    soundToggleBtn.setAttribute("aria-pressed", String(state.soundEnabled));
-    soundToggleBtn.title = state.soundEnabled ? "Sound On" : "Sound Off";
-    soundIconEl.textContent = state.soundEnabled ? "🔊" : "🔇";
+    savePreferences();
+    syncSoundButton();
   });
 
+  if (statsBtn && HistoryUI) {
+    statsBtn.addEventListener("click", () => {
+      HistoryUI.openGameModal(GAME_ID, {
+        initialTab: "stats",
+        onUpdate: () => {
+          state.scores = loadScores();
+          renderScores();
+        },
+      });
+    });
+  }
+
+  syncSegmentedButtons("[data-mode]", "mode", state.mode);
+  syncSegmentedButtons("[data-difficulty]", "difficulty", state.difficulty);
+  syncSegmentedButtons("[data-symbol]", "symbol", state.humanSymbol);
+  syncSoundButton();
   renderScores();
-  startNewRound();
+  restoreSavedOrStartNew();
 }
 
 if (typeof module !== "undefined" && module.exports) {

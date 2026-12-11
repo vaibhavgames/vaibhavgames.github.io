@@ -2,6 +2,13 @@
   "use strict";
 
   const Engine = window.ArimaaEngine;
+  const Storage = window.VaibhavStorage || null;
+  const HistoryUI = window.VaibhavHistoryUI || null;
+  const GAME_ID = "arimaa";
+
+  const initialPrefs = Storage
+    ? Storage.getPreferences(GAME_ID)
+    : { mode: "ai", difficulty: "medium", humanColor: "g", soundEnabled: true };
 
   // Clean animal silhouettes (viewBox 0 0 32 32) using currentColor
   function pieceIconSvg(type) {
@@ -37,9 +44,9 @@
 
   const state = {
     game: Engine.createGame(false),
-    mode: "ai", // "ai" | "pvp"
-    difficulty: "medium", // "easy" | "medium" | "hard"
-    humanColor: "g", // "g" | "s"
+    mode: initialPrefs.mode === "pvp" ? "pvp" : "ai", // "ai" | "pvp"
+    difficulty: ["easy", "medium", "hard"].includes(initialPrefs.difficulty) ? initialPrefs.difficulty : "medium",
+    humanColor: initialPrefs.humanColor === "s" ? "s" : "g", // "g" | "s"
     flipped: false,
     setupSelectedSq: null,
     selectedSq: null,
@@ -47,8 +54,10 @@
     pushEnemySq: null,
     isAiThinking: false,
     aiTimerIds: [],
-    soundEnabled: true,
+    soundEnabled: initialPrefs.soundEnabled !== false,
     audioCtx: null,
+    startedAt: Date.now(),
+    recorded: false,
   };
 
   const boardEl = document.getElementById("board");
@@ -76,8 +85,102 @@
   const flipBtn = document.getElementById("flip-btn");
   const resignBtn = document.getElementById("resign-btn");
   const newGameBtn = document.getElementById("new-game-btn");
+  const statsBtn = document.getElementById("stats-btn");
   const soundToggleBtn = document.getElementById("sound-toggle");
   const soundIconEl = document.getElementById("sound-icon");
+
+  function savePreferences() {
+    if (!Storage) return;
+    Storage.savePreferences(GAME_ID, {
+      mode: state.mode,
+      difficulty: state.difficulty,
+      humanColor: state.humanColor,
+      soundEnabled: state.soundEnabled,
+    });
+  }
+
+  function persistActiveGame() {
+    if (!Storage) return;
+    const g = state.game;
+    const hasProgress =
+      g.status === "playing" &&
+      ((g.phase === "playing" && (g.turnHistory.length > 0 || g.turnSteps.length > 0)) ||
+        (g.phase === "setup" && g.setupTurn === "s"));
+
+    Storage.saveActiveGame(GAME_ID, {
+      mode: state.mode,
+      difficulty: state.difficulty,
+      humanColor: state.humanColor,
+      flipped: state.flipped,
+      startedAt: state.startedAt,
+      recorded: state.recorded,
+      hasProgress,
+      isFinished: g.status !== "playing",
+      game: g,
+      savedAt: Date.now(),
+    });
+  }
+
+  function buildResultSummary(g) {
+    const winnerName = g.winner === "g" ? "Gold" : "Silver";
+    const loserName = g.winner === "g" ? "Silver" : "Gold";
+    const reasonMap = {
+      goal: "Rabbit reached goal rank",
+      elimination: "all enemy Rabbits captured",
+      immobilization: "opponent immobilized",
+      repetition: "threefold repetition",
+      resignation:
+        state.mode === "ai"
+          ? (g.winner === state.humanColor ? "AI resigned" : "you resigned")
+          : `${loserName} resigned`,
+    };
+    const reasonText = reasonMap[g.winReason] || g.winReason || "game finished";
+    if (state.mode === "ai") {
+      return g.winner === state.humanColor
+        ? `You win (${winnerName}) — ${reasonText}`
+        : `AI wins (${winnerName}) — ${reasonText}`;
+    }
+    return `${winnerName} wins — ${reasonText}`;
+  }
+
+  function recordOutcomeIfNeeded() {
+    const g = state.game;
+    if (!Storage || state.recorded || g.status !== "win") return;
+    state.recorded = true;
+
+    let outcomeForUser = "draw";
+    if (g.winner) {
+      if (state.mode === "ai") {
+        outcomeForUser = g.winner === state.humanColor ? "win" : "loss";
+      } else {
+        outcomeForUser = g.winner === "g" ? "p1_win" : "p2_win";
+      }
+    }
+
+    const moves = g.turnHistory.map((item) => `${item.turnNumber}${item.mover}: ${item.notation}`);
+    if (g.turnSteps && g.turnSteps.length > 0) {
+      const partial = g.turnSteps.flatMap((s) => s.notations).join(" ");
+      if (partial) {
+        moves.push(`${g.turnNumber}${g.turn} (partial): ${partial}`);
+      }
+    }
+
+    Storage.recordCompletedGame(GAME_ID, {
+      mode: state.mode,
+      difficulty: state.mode === "ai" ? state.difficulty : null,
+      humanSide: state.mode === "ai" ? state.humanColor : null,
+      winnerSide: g.winner || null,
+      firstPlayerSide: "g",
+      outcomeForUser,
+      endReason: g.winReason || "win",
+      resultLabel: buildResultSummary(g),
+      moveCount: g.turnHistory.length,
+      moves,
+      finalBoard: g.board.map((p) => (p ? (p.color === "g" ? p.type : p.type.toLowerCase()) : null)),
+      startedAt: state.startedAt,
+      endedAt: Date.now(),
+    });
+  }
 
   function playTone(freq, duration, type = "sine", delay = 0) {
     if (!state.soundEnabled) return;
@@ -422,7 +525,9 @@
     Engine.endTurn(state.game, true);
     if (state.game.status === "win") {
       playWinSound();
+      recordOutcomeIfNeeded();
     }
+    persistActiveGame();
     renderAll();
     scheduleAiTurnIfNeeded();
   }
@@ -437,6 +542,7 @@
       completeEndTurn();
       return;
     }
+    persistActiveGame();
     renderAll();
   }
 
@@ -539,6 +645,7 @@
       Engine.applyStandardSetup(g.board, getAiColor());
     }
     Engine.confirmSetup(g);
+    persistActiveGame();
     renderAll();
     scheduleAiTurnIfNeeded();
   }
@@ -582,8 +689,10 @@
                 Engine.endTurn(g, true);
                 if (g.status === "win") {
                   playWinSound();
+                  recordOutcomeIfNeeded();
                 }
               }
+              persistActiveGame();
               renderAll();
             }, 180);
             state.aiTimerIds.push(endId);
@@ -603,12 +712,75 @@
     clearSelection();
     state.game = Engine.createGame(false);
     state.flipped = state.mode === "ai" && state.humanColor === "s";
+    state.startedAt = Date.now();
+    state.recorded = false;
+    persistActiveGame();
     renderAll();
     if (state.game.phase === "setup") {
       scheduleAiSetupIfNeeded();
     } else {
       scheduleAiTurnIfNeeded();
     }
+  }
+
+  function syncSegmentedButtons(selector, dataKey, value) {
+    document.querySelectorAll(selector).forEach((btn) => {
+      const active = btn.dataset[dataKey] === value;
+      btn.classList.toggle("active", active);
+      btn.setAttribute("aria-pressed", String(active));
+    });
+  }
+
+  function syncSoundButton() {
+    soundToggleBtn.setAttribute("aria-pressed", String(state.soundEnabled));
+    soundToggleBtn.title = state.soundEnabled ? "Sound On" : "Sound Off";
+    soundIconEl.textContent = state.soundEnabled ? "🔊" : "🔇";
+  }
+
+  function restoreSavedOrStartNew() {
+    const saved = Storage ? Storage.getActiveGame(GAME_ID) : null;
+    if (
+      saved &&
+      saved.game &&
+      Array.isArray(saved.game.board) &&
+      saved.game.board.length === 64 &&
+      (saved.game.phase === "playing" || (saved.game.phase === "setup" && saved.game.setupTurn === "s"))
+    ) {
+      state.mode = saved.mode === "pvp" ? "pvp" : "ai";
+      state.difficulty = ["easy", "medium", "hard"].includes(saved.difficulty) ? saved.difficulty : "medium";
+      state.humanColor = saved.humanColor === "s" ? "s" : "g";
+      state.flipped = Boolean(saved.flipped);
+      state.startedAt = Number.isFinite(saved.startedAt) ? saved.startedAt : Date.now();
+      state.recorded = Boolean(saved.recorded);
+
+      const g = saved.game;
+      g.positionCounts = Object.assign(Object.create(null), g.positionCounts || {});
+      g.turnSteps = Array.isArray(g.turnSteps) ? g.turnSteps : [];
+      g.turnHistory = Array.isArray(g.turnHistory) ? g.turnHistory : [];
+      g.captured = g.captured || { g: [], s: [] };
+      state.game = g;
+
+      // Roll back any unfinished AI mid-turn animation steps before resuming AI turn.
+      if (state.mode === "ai" && g.phase === "playing" && g.status === "playing" && g.turn === getAiColor()) {
+        while (g.turnSteps.length > 0) {
+          Engine.undoStep(g);
+        }
+      }
+
+      syncSegmentedButtons("[data-mode]", "mode", state.mode);
+      syncSegmentedButtons("[data-difficulty]", "difficulty", state.difficulty);
+      syncSegmentedButtons("[data-color]", "color", state.humanColor);
+      renderAll();
+
+      if (g.phase === "setup") {
+        scheduleAiSetupIfNeeded();
+      } else {
+        scheduleAiTurnIfNeeded();
+      }
+      return;
+    }
+
+    startNewGame();
   }
 
   function bindSegmented(selector, dataKey, stateKey, onChange) {
@@ -623,6 +795,7 @@
           other.classList.toggle("active", active);
           other.setAttribute("aria-pressed", String(active));
         });
+        savePreferences();
         onChange();
       });
     });
@@ -651,6 +824,7 @@
     state.setupSelectedSq = null;
     Engine.confirmSetup(state.game);
     playTone(540, 0.08, "sine");
+    persistActiveGame();
     renderAll();
     if (state.game.phase === "setup") {
       scheduleAiSetupIfNeeded();
@@ -677,6 +851,7 @@
         Engine.undoFullTurn(g);
       }
     }
+    persistActiveGame();
     renderAll();
   });
 
@@ -687,6 +862,7 @@
 
   flipBtn.addEventListener("click", () => {
     state.flipped = !state.flipped;
+    persistActiveGame();
     renderAll();
   });
 
@@ -703,6 +879,8 @@
     if (Engine.resignGame(g, loser)) {
       playTone(349.23, 0.14, "sine", 0);
       playTone(293.66, 0.2, "sine", 0.12);
+      recordOutcomeIfNeeded();
+      persistActiveGame();
       renderAll();
     }
   });
@@ -711,10 +889,19 @@
 
   soundToggleBtn.addEventListener("click", () => {
     state.soundEnabled = !state.soundEnabled;
-    soundToggleBtn.setAttribute("aria-pressed", String(state.soundEnabled));
-    soundToggleBtn.title = state.soundEnabled ? "Sound On" : "Sound Off";
-    soundIconEl.textContent = state.soundEnabled ? "🔊" : "🔇";
+    savePreferences();
+    syncSoundButton();
   });
 
-  startNewGame();
+  if (statsBtn && HistoryUI) {
+    statsBtn.addEventListener("click", () => {
+      HistoryUI.openGameModal(GAME_ID, { initialTab: "stats" });
+    });
+  }
+
+  syncSegmentedButtons("[data-mode]", "mode", state.mode);
+  syncSegmentedButtons("[data-difficulty]", "difficulty", state.difficulty);
+  syncSegmentedButtons("[data-color]", "color", state.humanColor);
+  syncSoundButton();
+  restoreSavedOrStartNew();
 })();

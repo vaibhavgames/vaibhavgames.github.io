@@ -64,9 +64,14 @@
             <span class="brand-badge">Tactical Strategy</span>
             <h1>Arimaa</h1>
           </div>
-          <button id="sound-toggle" class="icon-btn" type="button" aria-label="Toggle sound effects" aria-pressed="true" title="Sound On">
-            <span id="sound-icon" aria-hidden="true">🔊</span>
-          </button>
+          <div class="header-actions">
+            <button id="stats-btn" class="icon-btn" type="button" aria-label="View stats and saved games" title="Stats &amp; History">
+              <span aria-hidden="true">📊</span>
+            </button>
+            <button id="sound-toggle" class="icon-btn" type="button" aria-label="Toggle sound effects" aria-pressed="true" title="Sound On">
+              <span id="sound-icon" aria-hidden="true">🔊</span>
+            </button>
+          </div>
         </header>
 
         <div class="status-bar" id="status" role="status" aria-live="polite">
@@ -169,6 +174,8 @@
     </div>
   </footer>
 
+  <script src="../storage.js"></script>
+  <script src="../history-ui.js"></script>
   <script src="engine.js"></script>
   <script src="script.js"></script>
 </body>

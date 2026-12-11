@@ -41,9 +41,14 @@
         <span class="brand-badge">Vaibhav Games</span>
         <h1>Tic-Tac-Toe</h1>
       </div>
-      <button id="sound-toggle" class="icon-btn" type="button" aria-label="Toggle sound effects" aria-pressed="true" title="Sound On">
-        <span id="sound-icon" aria-hidden="true">🔊</span>
-      </button>
+      <div class="header-actions">
+        <button id="stats-btn" class="icon-btn" type="button" aria-label="View stats and saved games" title="Stats &amp; History">
+          <span aria-hidden="true">📊</span>
+        </button>
+        <button id="sound-toggle" class="icon-btn" type="button" aria-label="Toggle sound effects" aria-pressed="true" title="Sound On">
+          <span id="sound-icon" aria-hidden="true">🔊</span>
+        </button>
+      </div>
     </header>
 
     <section class="controls" aria-label="Game settings">
@@ -106,6 +111,14 @@
       </div>
     </main>
 
+    <section class="history-card" aria-label="Move history">
+      <div class="history-header">
+        <span>Move History</span>
+        <span class="history-count" id="move-count">0 moves</span>
+      </div>
+      <ol class="move-list" id="move-list"></ol>
+    </section>
+
     <footer class="actions">
       <button type="button" id="resign-btn" class="btn btn-danger">Resign</button>
       <button type="button" id="reset-scores-btn" class="btn btn-secondary">Reset Scores</button>
@@ -129,6 +142,8 @@
     </div>
   </footer>
 
+  <script src="../storage.js"></script>
+  <script src="../history-ui.js"></script>
   <script src="script.js"></script>
 </body>
 </html>
