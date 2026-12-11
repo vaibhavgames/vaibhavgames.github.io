@@ -455,6 +455,7 @@
       resultLabel: record.resultLabel || "Game finished",
       moveCount,
       moves: Array.isArray(record.moves) ? record.moves.slice(0, 1000) : [],
+      initialBoard: record.initialBoard || null,
       finalBoard: record.finalBoard || null,
       startedAt,
       endedAt: now,

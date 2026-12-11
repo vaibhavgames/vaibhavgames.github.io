@@ -913,3 +913,102 @@ body {
     padding: 16px;
   }
 }
+
+/* Replay Highlights & Controls */
+.mini-sq.replay-hi,
+.mini-ttt-cell.replay-hi {
+  box-shadow: inset 0 0 0 2.5px #facc15, inset 0 0 0 100px rgba(250, 204, 21, 0.24);
+}
+
+.replay-panel,
+.board-replay-bar {
+  background: rgba(15, 23, 42, 0.62);
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  border-radius: 12px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.board-replay-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.board-replay-badge {
+  font-size: 0.76rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.replay-readout,
+.board-replay-readout {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--text);
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.replay-scrubber {
+  width: 100%;
+  accent-color: var(--accent);
+  cursor: pointer;
+  margin: 0;
+}
+
+.replay-controls-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.replay-play-btn {
+  min-width: 92px;
+}
+
+.replay-speed-btn {
+  min-width: 44px;
+}
+
+.replay-move-btn {
+  border: 1px solid transparent;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  padding: 2px 6px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background var(--transition), border-color var(--transition), color var(--transition);
+}
+
+.replay-move-btn:hover {
+  background: rgba(56, 189, 248, 0.14);
+  color: var(--text);
+}
+
+.replay-move-btn.active {
+  background: rgba(56, 189, 248, 0.22);
+  border-color: rgba(56, 189, 248, 0.5);
+  color: #e0f2fe;
+}
+
+.replay-move-line-btn {
+  width: 100%;
+  display: block;
+}
+
+.detail-moves-actions {
+  flex-wrap: wrap;
+}

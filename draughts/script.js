@@ -4,6 +4,7 @@
   const Engine = window.DraughtsEngine;
   const Storage = window.VaibhavStorage || null;
   const HistoryUI = window.VaibhavHistoryUI || null;
+  const Replay = window.VaibhavReplay || null;
   const GAME_ID = "draughts";
 
   const initialPrefs = Storage
@@ -52,7 +53,11 @@
     dragFrom: null,
     startedAt: Date.now(),
     recorded: false,
+    replay: null, // { entry, timeline, player, bar, frame, index }
   };
+
+  const controlsSectionEl = document.querySelector(".controls");
+  const replayMountEl = document.getElementById("replay-mount");
 
   const boardEl = document.getElementById("board");
   const statusEl = document.getElementById("status");
@@ -123,7 +128,7 @@
   }
 
   function persistActiveGame() {
-    if (!Storage) return;
+    if (!Storage || state.replay) return;
     const g = state.game;
     Storage.saveActiveGame(GAME_ID, {
       variant: state.variant,
@@ -212,7 +217,7 @@
   }
 
   function canHumanAct() {
-    if (state.game.status !== "playing" || state.isAiThinking) {
+    if (state.replay || state.game.status !== "playing" || state.isAiThinking) {
       return false;
     }
     if (state.mode === "ai" && state.game.turn !== state.humanColor) {
@@ -291,15 +296,23 @@
   }
 
   function renderPlayersAndCaptured() {
-    const first = state.game.config.firstTurn;
+    const r = state.replay;
+    const cfg = r
+      ? Engine.getVariantConfig(r.entry.variant === "international" ? "international" : "english")
+      : state.game.config;
+    const mode = r ? r.entry.mode : state.mode;
+    const humanColor = r ? r.entry.humanSide : state.humanColor;
+    const captured = r && r.frame && r.frame.captured ? r.frame.captured : state.game.captured;
+
+    const first = cfg.firstTurn;
     const second = first === "w" ? "b" : "w";
     const topColor = state.flipped ? first : second;
     const bottomColor = state.flipped ? second : first;
 
     const labelFor = (color) => {
       const name = colorName(color);
-      if (state.mode === "ai") {
-        return color === state.humanColor ? `You (${name})` : `AI (${name})`;
+      if (mode === "ai") {
+        return color === humanColor ? `You (${name})` : `AI (${name})`;
       }
       return `Player (${name})`;
     };
@@ -309,11 +322,11 @@
     topSwatchEl.className = `player-swatch ${topColor === "w" ? "swatch-white" : "swatch-black"}`;
     bottomSwatchEl.className = `player-swatch ${bottomColor === "w" ? "swatch-white" : "swatch-black"}`;
 
-    const wLen = state.game.captured.w.length;
-    const bLen = state.game.captured.b.length;
+    const wLen = captured.w.length;
+    const bLen = captured.b.length;
 
     const renderCap = (el, sideColor) => {
-      const pieces = [...state.game.captured[sideColor]].sort(
+      const pieces = [...captured[sideColor]].sort(
         (a, b) => (b.king ? 1 : 0) - (a.king ? 1 : 0)
       );
       const adv = sideColor === "w" ? wLen - bLen : bLen - wLen;
@@ -331,6 +344,12 @@
   }
 
   function renderStatus() {
+    if (state.replay) {
+      statusEl.classList.remove("status-win", "status-draw");
+      statusEl.textContent = state.replay.entry.resultLabel || "Saved Game Replay";
+      return;
+    }
+
     const g = state.game;
     statusEl.classList.remove("status-win", "status-draw");
 
@@ -408,6 +427,42 @@
   }
 
   function renderHistory() {
+    if (state.replay) {
+      const moves = Array.isArray(state.replay.entry.moves) ? state.replay.entry.moves : [];
+      const activeIdx = state.replay.index;
+      moveCountEl.textContent = `${moves.length} ${moves.length === 1 ? "move" : "moves"}`;
+
+      if (moves.length === 0) {
+        moveListEl.innerHTML = `<li class="move-empty">No moves recorded</li>`;
+        return;
+      }
+
+      const rows = [];
+      for (let i = 0; i < moves.length; i += 2) {
+        const moveNum = Math.floor(i / 2) + 1;
+        const m1 = moves[i]
+          ? `<button type="button" class="replay-move-btn${activeIdx === i + 1 ? " active" : ""}" data-replay-ply="${i + 1}">${moves[i]}</button>`
+          : `<span class="move-san"></span>`;
+        const m2 = moves[i + 1]
+          ? `<button type="button" class="replay-move-btn${activeIdx === i + 2 ? " active" : ""}" data-replay-ply="${i + 2}">${moves[i + 1]}</button>`
+          : `<span class="move-san"></span>`;
+        rows.push(`<li class="move-row"><span class="move-num">${moveNum}.</span>${m1}${m2}</li>`);
+      }
+      moveListEl.innerHTML = rows.join("");
+      moveListEl.querySelectorAll(".replay-move-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          if (state.replay && state.replay.player) {
+            state.replay.player.goTo(Number(btn.dataset.replayPly));
+          }
+        });
+      });
+      const activeEl = moveListEl.querySelector(".replay-move-btn.active");
+      if (activeEl) {
+        activeEl.scrollIntoView({ block: "nearest" });
+      }
+      return;
+    }
+
     const hist = state.game.history;
     moveCountEl.textContent = `${hist.length} ${hist.length === 1 ? "move" : "moves"}`;
 
@@ -442,11 +497,17 @@
   }
 
   function renderBoard() {
+    const r = state.replay;
     const g = state.game;
-    const size = g.config.size;
+    const cfg = r
+      ? Engine.getVariantConfig(r.entry.variant === "international" ? "international" : "english")
+      : g.config;
+    const board = r && r.frame && r.frame.fullBoard ? r.frame.fullBoard : g.board;
+    const size = cfg.size;
     boardEl.classList.toggle("size-10", size === 10);
 
-    const lastEntry = g.history[g.history.length - 1] || null;
+    const hiSet = new Set(r && r.frame ? r.frame.highlightSquares : []);
+    const lastEntry = !r ? (g.history[g.history.length - 1] || null) : null;
     const lastFrom = lastEntry ? lastEntry.move.from : -1;
     const lastTo = lastEntry ? lastEntry.move.to : -1;
 
@@ -475,12 +536,12 @@
         const sq = Engine.coordsToSquare(row, col, size);
         const dark = Engine.isDarkSquare(row, col);
 
-        let piece = g.board[sq];
-        if (state.jumpState) {
+        let piece = board[sq];
+        if (!r && state.jumpState) {
           if (sq === pendingOriginSq) {
             piece = null;
           } else if (sq === pendingLandSq) {
-            piece = g.board[pendingOriginSq];
+            piece = board[pendingOriginSq];
           }
         }
 
@@ -497,7 +558,7 @@
 
         if (sq === state.selectedSq) {
           btn.classList.add("selected");
-        } else if (!state.jumpState && (sq === lastFrom || sq === lastTo)) {
+        } else if (r ? hiSet.has(sq) : (!state.jumpState && (sq === lastFrom || sq === lastTo))) {
           btn.classList.add("last-move");
         }
 
@@ -596,6 +657,14 @@
   }
 
   function renderControls() {
+    if (state.replay) {
+      if (controlsSectionEl) controlsSectionEl.classList.add("hidden");
+      undoBtn.disabled = true;
+      resignBtn.disabled = true;
+      return;
+    }
+
+    if (controlsSectionEl) controlsSectionEl.classList.remove("hidden");
     if (state.mode === "ai") {
       difficultyGroup.classList.remove("hidden");
       colorGroup.classList.remove("hidden");
@@ -724,7 +793,79 @@
     }, 240);
   }
 
+  function exitReplayMode(restoreSaved = true) {
+    if (!state.replay) return;
+    if (state.replay.player) {
+      state.replay.player.destroy();
+    }
+    state.replay = null;
+    if (replayMountEl) {
+      replayMountEl.innerHTML = "";
+      replayMountEl.classList.add("hidden");
+    }
+    if (restoreSaved) {
+      restoreSavedOrStartNew();
+    }
+  }
+
+  function enterReplayMode(entry) {
+    if (!Replay || !entry) return false;
+    const timeline = Replay.buildReplayTimeline(entry);
+    if (!timeline.ok || timeline.frames.length === 0) return false;
+
+    clearTimeout(state.aiTimerId);
+    state.isAiThinking = false;
+    clearSelection();
+    if (state.replay && state.replay.player) {
+      state.replay.player.destroy();
+    }
+
+    const cfg = Engine.getVariantConfig(entry.variant === "international" ? "international" : "english");
+    if (entry.mode === "ai" && entry.humanSide) {
+      state.flipped = entry.humanSide !== cfg.firstTurn;
+    } else {
+      state.flipped = false;
+    }
+
+    const replayState = {
+      entry,
+      timeline,
+      player: null,
+      bar: null,
+      frame: timeline.frames[0],
+      index: 0,
+    };
+    state.replay = replayState;
+
+    const player = Replay.createReplayPlayer({
+      timeline,
+      initialIndex: 0,
+      onFrame: (frame, idx, _max, isStepForward) => {
+        replayState.frame = frame;
+        replayState.index = idx;
+        if (isStepForward) {
+          playTone(390, 0.06, "sine", 0);
+        }
+        renderAll();
+      },
+      onStateChange: (st) => {
+        if (replayState.bar) replayState.bar.sync(st);
+      },
+    });
+    replayState.player = player;
+    replayState.bar = Replay.mountBoardReplayBar(replayMountEl, entry, player, () => {
+      exitReplayMode(true);
+    });
+
+    player.emitCurrent();
+    if (timeline.frames.length > 1) {
+      player.play();
+    }
+    return true;
+  }
+
   function startNewGame() {
+    exitReplayMode(false);
     clearTimeout(state.aiTimerId);
     state.isAiThinking = false;
     clearSelection();
@@ -880,7 +1021,10 @@
 
   if (statsBtn && HistoryUI) {
     statsBtn.addEventListener("click", () => {
-      HistoryUI.openGameModal(GAME_ID, { initialTab: "stats" });
+      HistoryUI.openGameModal(GAME_ID, {
+        initialTab: "stats",
+        onReplayOnBoard: enterReplayMode,
+      });
     });
   }
 
@@ -888,5 +1032,16 @@
   syncSegmentedButtons("[data-mode]", "mode", state.mode);
   syncSegmentedButtons("[data-difficulty]", "difficulty", state.difficulty);
   syncSoundButton();
-  restoreSavedOrStartNew();
+
+  const replayParam = new URLSearchParams(window.location.search).get("replay");
+  const replayEntry = replayParam && Storage
+    ? Storage.getHistory(GAME_ID).find((e) => e.id === replayParam)
+    : null;
+  if (replayEntry && enterReplayMode(replayEntry)) {
+    if (window.history && window.history.replaceState) {
+      window.history.replaceState({}, "", window.location.pathname);
+    }
+  } else {
+    restoreSavedOrStartNew();
+  }
 })();

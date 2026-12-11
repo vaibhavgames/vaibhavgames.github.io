@@ -2,6 +2,7 @@
   "use strict";
 
   const Storage = root.VaibhavStorage;
+  const Replay = root.VaibhavReplay || null;
 
   const CHESS_UNICODE = {
     wK: "♔", wQ: "♕", wR: "♖", wB: "♗", wN: "♘", wP: "♙",
@@ -92,21 +93,22 @@
     return moves.map((m, i) => `${i + 1}. ${m}`).join("\n");
   }
 
-  function renderMiniBoard(entry) {
-    const fb = entry.finalBoard;
+  function renderBoardSnapshot(gameId, fb, highlightSquares = []) {
     if (!fb) return "";
+    const hiSet = new Set(Array.isArray(highlightSquares) ? highlightSquares : []);
 
-    if (entry.game === "tic-tac-toe" && Array.isArray(fb)) {
+    if (gameId === "tic-tac-toe" && Array.isArray(fb)) {
       const cells = fb
-        .map((mark) => {
+        .map((mark, sq) => {
           const cls = mark === "X" ? "ttt-x" : mark === "O" ? "ttt-o" : "";
-          return `<div class="mini-ttt-cell ${cls}">${escapeHtml(mark || "")}</div>`;
+          const hi = hiSet.has(sq) ? " replay-hi" : "";
+          return `<div class="mini-ttt-cell ${cls}${hi}">${escapeHtml(mark || "")}</div>`;
         })
         .join("");
-      return `<div class="mini-board-wrap"><div class="mini-board mini-ttt" aria-label="Final Tic-Tac-Toe board">${cells}</div></div>`;
+      return `<div class="mini-board-wrap"><div class="mini-board mini-ttt" aria-label="Tic-Tac-Toe board">${cells}</div></div>`;
     }
 
-    if (entry.game === "chess" && Array.isArray(fb) && fb.length === 64) {
+    if (gameId === "chess" && Array.isArray(fb) && fb.length === 64) {
       const cells = fb
         .map((code, sq) => {
           const row = Math.floor(sq / 8);
@@ -114,32 +116,34 @@
           const dark = (row + col) % 2 === 1;
           const symbol = code ? CHESS_UNICODE[code] || "" : "";
           const pieceCls = code ? (code[0] === "w" ? "chess-w" : "chess-b") : "";
-          return `<div class="mini-sq ${dark ? "dark" : "light"} ${pieceCls}">${symbol}</div>`;
+          const hi = hiSet.has(sq) ? " replay-hi" : "";
+          return `<div class="mini-sq ${dark ? "dark" : "light"} ${pieceCls}${hi}">${symbol}</div>`;
         })
         .join("");
-      return `<div class="mini-board-wrap"><div class="mini-board mini-grid-8" aria-label="Final Chess board">${cells}</div></div>`;
+      return `<div class="mini-board-wrap"><div class="mini-board mini-grid-8" aria-label="Chess board">${cells}</div></div>`;
     }
 
-    if (entry.game === "draughts" && fb && Array.isArray(fb.cells)) {
+    if (gameId === "draughts" && fb && Array.isArray(fb.cells)) {
       const size = fb.size === 10 ? 10 : 8;
       const cells = fb.cells
         .map((code, sq) => {
           const row = Math.floor(sq / size);
           const col = sq % size;
           const dark = (row + col) % 2 === 1;
+          const hi = hiSet.has(sq) ? " replay-hi" : "";
           let inner = "";
           if (code) {
             const isWhite = code[0] === "w";
             const isKing = code[1] === "K";
             inner = `<span class="mini-disc ${isWhite ? "white" : "black"}${isKing ? " king" : ""}"></span>`;
           }
-          return `<div class="mini-sq ${dark ? "dark" : "light"}">${inner}</div>`;
+          return `<div class="mini-sq ${dark ? "dark" : "light"}${hi}">${inner}</div>`;
         })
         .join("");
-      return `<div class="mini-board-wrap"><div class="mini-board ${size === 10 ? "mini-grid-10" : "mini-grid-8"}" aria-label="Final Draughts board">${cells}</div></div>`;
+      return `<div class="mini-board-wrap"><div class="mini-board ${size === 10 ? "mini-grid-10" : "mini-grid-8"}" aria-label="Draughts board">${cells}</div></div>`;
     }
 
-    if (entry.game === "arimaa" && Array.isArray(fb) && fb.length === 64) {
+    if (gameId === "arimaa" && Array.isArray(fb) && fb.length === 64) {
       const traps = new Set([18, 21, 42, 45]);
       const cells = fb
         .map((ch, sq) => {
@@ -147,46 +151,65 @@
           const col = sq % 8;
           const dark = (row + col) % 2 === 1;
           const isTrap = traps.has(sq);
+          const hi = hiSet.has(sq) ? " replay-hi" : "";
           let inner = "";
           if (ch) {
             const isGold = ch === ch.toUpperCase();
             inner = `<span class="mini-arimaa ${isGold ? "gold" : "silver"}">${escapeHtml(ch.toUpperCase())}</span>`;
           }
-          return `<div class="mini-sq ${dark ? "dark" : "light"}${isTrap ? " trap" : ""}">${inner}</div>`;
+          return `<div class="mini-sq ${dark ? "dark" : "light"}${isTrap ? " trap" : ""}${hi}">${inner}</div>`;
         })
         .join("");
-      return `<div class="mini-board-wrap"><div class="mini-board mini-grid-8" aria-label="Final Arimaa board">${cells}</div></div>`;
+      return `<div class="mini-board-wrap"><div class="mini-board mini-grid-8" aria-label="Arimaa board">${cells}</div></div>`;
     }
 
     return "";
   }
 
-  function renderMovesListHtml(entry) {
+  function renderMiniBoard(entry) {
+    return renderBoardSnapshot(entry.game, entry.finalBoard, []);
+  }
+
+  function renderMovesListHtml(entry, interactiveReplay = false) {
     const moves = Array.isArray(entry.moves) ? entry.moves : [];
     if (moves.length === 0) {
       return `<div class="move-empty">No moves recorded for this game.</div>`;
     }
 
+    const renderCell = (text, ply) => {
+      if (!text) return `<span></span>`;
+      if (!interactiveReplay) return `<span>${escapeHtml(text)}</span>`;
+      return `<button type="button" class="replay-move-btn" data-replay-ply="${ply}">${escapeHtml(text)}</button>`;
+    };
+
     if (entry.game === "chess" || entry.game === "draughts") {
       const rows = [];
       for (let i = 0; i < moves.length; i += 2) {
         const num = Math.floor(i / 2) + 1;
-        const m1 = escapeHtml(moves[i] || "");
-        const m2 = escapeHtml(moves[i + 1] || "");
+        const m1 = renderCell(moves[i] || "", i + 1);
+        const m2 = renderCell(moves[i + 1] || "", i + 2);
         rows.push(
-          `<li class="detail-move-row"><span class="move-num">${num}.</span><span>${m1}</span><span>${m2}</span></li>`
+          `<li class="detail-move-row"><span class="move-num">${num}.</span>${m1}${m2}</li>`
         );
       }
       return `<ol class="detail-moves-ol">${rows.join("")}</ol>`;
     }
 
     if (entry.game === "arimaa") {
-      const rows = moves.map((line) => `<li class="detail-move-line">${escapeHtml(line)}</li>`);
+      const rows = moves.map((line, idx) => {
+        const inner = interactiveReplay
+          ? `<button type="button" class="replay-move-btn replay-move-line-btn" data-replay-ply="${idx + 1}">${escapeHtml(line)}</button>`
+          : escapeHtml(line);
+        return `<li class="detail-move-line">${inner}</li>`;
+      });
       return `<ol class="detail-moves-ol">${rows.join("")}</ol>`;
     }
 
     const rows = moves.map((m, idx) => {
-      return `<li class="detail-move-line"><span class="move-num">${idx + 1}.</span> ${escapeHtml(m)}</li>`;
+      const inner = interactiveReplay
+        ? `<button type="button" class="replay-move-btn replay-move-line-btn" data-replay-ply="${idx + 1}"><span class="move-num">${idx + 1}.</span> ${escapeHtml(m)}</button>`
+        : `<span class="move-num">${idx + 1}.</span> ${escapeHtml(m)}`;
+      return `<li class="detail-move-line">${inner}</li>`;
     });
     return `<ol class="detail-moves-ol">${rows.join("")}</ol>`;
   }
@@ -244,8 +267,32 @@
 
     document.getElementById("vh-stats-close-btn").addEventListener("click", closeModal);
     document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape" && !backdrop.classList.contains("hidden")) {
+      if (backdrop.classList.contains("hidden")) return;
+      if (e.key === "Escape") {
         closeModal();
+        return;
+      }
+      if (!modalState.replayPlayer || modalState.tab !== "history" || !modalState.selectedEntryId) {
+        return;
+      }
+      if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        modalState.replayPlayer.prev();
+      } else if (e.key === "ArrowRight") {
+        e.preventDefault();
+        modalState.replayPlayer.next();
+      } else if (e.key === "Home") {
+        e.preventDefault();
+        modalState.replayPlayer.first();
+      } else if (e.key === "End") {
+        e.preventDefault();
+        modalState.replayPlayer.last();
+      } else if (e.key === " ") {
+        const tag = document.activeElement && document.activeElement.tagName;
+        const id = document.activeElement && document.activeElement.id;
+        if (tag === "BUTTON" && id !== "vh-replay-play-btn") return;
+        e.preventDefault();
+        modalState.replayPlayer.toggle();
       }
     });
 
@@ -259,9 +306,19 @@
     selectedEntryId: null,
     confirmReset: false,
     onUpdate: null,
+    onReplayOnBoard: null,
+    replayPlayer: null,
   };
 
+  function stopModalReplay() {
+    if (modalState.replayPlayer) {
+      modalState.replayPlayer.destroy();
+      modalState.replayPlayer = null;
+    }
+  }
+
   function closeModal() {
+    stopModalReplay();
     const backdrop = document.getElementById("vh-stats-modal-backdrop");
     if (backdrop) {
       backdrop.classList.add("hidden");
@@ -270,6 +327,7 @@
   }
 
   function renderModalContent() {
+    stopModalReplay();
     const gameId = modalState.gameId;
     if (!gameId || !Storage) return;
 
@@ -390,7 +448,32 @@
         return;
       }
 
+      const timeline = Replay ? Replay.buildReplayTimeline(entry) : null;
+      const canReplay = Boolean(timeline && timeline.ok && timeline.frames.length > 1);
+      const maxReplayIndex = canReplay ? timeline.frames.length - 1 : 0;
       const badge = outcomeBadge(entry);
+
+      const replayControlsHtml = canReplay
+        ? `
+          <div class="replay-panel" aria-label="Replay controls">
+            <div class="replay-readout" id="vh-replay-readout"></div>
+            <input type="range" class="replay-scrubber" id="vh-replay-scrubber" min="0" max="${maxReplayIndex}" value="${maxReplayIndex}" aria-label="Replay move position">
+            <div class="replay-controls-row">
+              <button type="button" class="btn btn-secondary btn-sm" id="vh-replay-first" title="Jump to start" aria-label="Jump to start">⏮</button>
+              <button type="button" class="btn btn-secondary btn-sm" id="vh-replay-prev" title="Previous move" aria-label="Previous move">‹</button>
+              <button type="button" class="btn btn-primary btn-sm replay-play-btn" id="vh-replay-play-btn" aria-label="Play or pause replay">▶ Replay</button>
+              <button type="button" class="btn btn-secondary btn-sm" id="vh-replay-next" title="Next move" aria-label="Next move">›</button>
+              <button type="button" class="btn btn-secondary btn-sm" id="vh-replay-last" title="Jump to end" aria-label="Jump to end">⏭</button>
+              <button type="button" class="btn btn-secondary btn-sm replay-speed-btn" id="vh-replay-speed-btn" title="Playback speed">1×</button>
+            </div>
+          </div>
+        `
+        : "";
+
+      const fullBoardBtnHtml = canReplay
+        ? `<button type="button" class="btn btn-primary btn-sm" id="vh-full-board-replay-btn">Replay on Board</button>`
+        : "";
+
       bodyEl.innerHTML = `
         <div class="game-detail-card">
           <div class="detail-top-row">
@@ -403,19 +486,103 @@
               ${escapeHtml(modeBadgeText(entry))} • ${entry.moveCount} ${entry.game === "arimaa" ? "turns" : "moves"} • ${formatDuration(entry.durationMs)} • ${escapeHtml(formatDate(entry.endedAt))}
             </p>
           </div>
-          ${renderMiniBoard(entry)}
+          <div id="vh-replay-board-wrap">
+            ${renderMiniBoard(entry)}
+          </div>
+          ${replayControlsHtml}
           <div class="detail-moves-header">
             <span>Recorded Moves</span>
             <div class="detail-moves-actions">
+              ${fullBoardBtnHtml}
               <button type="button" class="btn btn-secondary btn-sm" id="vh-copy-moves-btn">Copy Moves</button>
               <button type="button" class="btn btn-danger btn-sm" id="vh-delete-entry-btn">Delete</button>
             </div>
           </div>
-          <div class="detail-moves-box">
-            ${renderMovesListHtml(entry)}
+          <div class="detail-moves-box" id="vh-detail-moves-box">
+            ${renderMovesListHtml(entry, canReplay)}
           </div>
         </div>
       `;
+
+      if (canReplay) {
+        const boardWrap = document.getElementById("vh-replay-board-wrap");
+        const readoutEl = document.getElementById("vh-replay-readout");
+        const scrubberEl = document.getElementById("vh-replay-scrubber");
+        const firstBtn = document.getElementById("vh-replay-first");
+        const prevBtn = document.getElementById("vh-replay-prev");
+        const playBtn = document.getElementById("vh-replay-play-btn");
+        const nextBtn = document.getElementById("vh-replay-next");
+        const lastBtn = document.getElementById("vh-replay-last");
+        const speedBtn = document.getElementById("vh-replay-speed-btn");
+        const movesBox = document.getElementById("vh-detail-moves-box");
+
+        const player = Replay.createReplayPlayer({
+          timeline,
+          initialIndex: maxReplayIndex,
+          onFrame: (frame, idx) => {
+            if (boardWrap && boardWrap.isConnected) {
+              boardWrap.innerHTML = renderBoardSnapshot(entry.game, frame.board, frame.highlightSquares);
+            }
+            if (movesBox && movesBox.isConnected) {
+              movesBox.querySelectorAll(".replay-move-btn.active").forEach((el) => el.classList.remove("active"));
+              if (idx > 0) {
+                const activeBtn = movesBox.querySelector(`.replay-move-btn[data-replay-ply="${idx}"]`);
+                if (activeBtn) {
+                  activeBtn.classList.add("active");
+                  activeBtn.scrollIntoView({ block: "nearest" });
+                }
+              }
+            }
+          },
+          onStateChange: (st) => {
+            if (!scrubberEl || !scrubberEl.isConnected) return;
+            scrubberEl.value = String(st.index);
+            readoutEl.textContent = Replay.formatReadoutText(entry, st);
+            firstBtn.disabled = st.index <= 0;
+            prevBtn.disabled = st.index <= 0;
+            nextBtn.disabled = st.index >= st.maxIndex;
+            lastBtn.disabled = st.index >= st.maxIndex;
+            speedBtn.textContent = `${st.speed}×`;
+            if (st.playing) {
+              playBtn.textContent = "⏸ Pause";
+            } else if (st.index >= st.maxIndex || st.index === 0) {
+              playBtn.textContent = "▶ Replay";
+            } else {
+              playBtn.textContent = "▶ Play";
+            }
+          },
+        });
+
+        modalState.replayPlayer = player;
+        player.emitCurrent();
+
+        firstBtn.addEventListener("click", () => player.first());
+        prevBtn.addEventListener("click", () => player.prev());
+        playBtn.addEventListener("click", () => player.toggle());
+        nextBtn.addEventListener("click", () => player.next());
+        lastBtn.addEventListener("click", () => player.last());
+        speedBtn.addEventListener("click", () => player.cycleSpeed());
+        scrubberEl.addEventListener("input", (e) => player.goTo(Number(e.target.value)));
+
+        movesBox.querySelectorAll(".replay-move-btn").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            player.goTo(Number(btn.dataset.replayPly));
+          });
+        });
+
+        const fullBoardBtn = document.getElementById("vh-full-board-replay-btn");
+        if (fullBoardBtn) {
+          fullBoardBtn.addEventListener("click", () => {
+            const onReplay = modalState.onReplayOnBoard;
+            closeModal();
+            if (typeof onReplay === "function") {
+              onReplay(entry);
+            } else if (meta.path) {
+              window.location.href = `${meta.path}?replay=${encodeURIComponent(entry.id)}`;
+            }
+          });
+        }
+      }
 
       document.getElementById("vh-back-to-list").addEventListener("click", () => {
         modalState.selectedEntryId = null;
@@ -533,6 +700,7 @@
 
   function openGameModal(gameId, options = {}) {
     if (!Storage) return;
+    stopModalReplay();
     const backdrop = ensureModalRoot();
     modalState = {
       gameId,
@@ -541,6 +709,8 @@
       selectedEntryId: options.initialEntryId || null,
       confirmReset: false,
       onUpdate: options.onUpdate || null,
+      onReplayOnBoard: options.onReplayOnBoard || null,
+      replayPlayer: null,
     };
 
     const tabsEl = document.getElementById("vh-stats-tabs");

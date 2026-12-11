@@ -4,6 +4,7 @@
   const Engine = window.ArimaaEngine;
   const Storage = window.VaibhavStorage || null;
   const HistoryUI = window.VaibhavHistoryUI || null;
+  const Replay = window.VaibhavReplay || null;
   const GAME_ID = "arimaa";
 
   const initialPrefs = Storage
@@ -58,7 +59,11 @@
     audioCtx: null,
     startedAt: Date.now(),
     recorded: false,
+    replay: null,
   };
+
+  const controlsSectionEl = document.querySelector(".controls");
+  const replayMountEl = document.getElementById("replay-mount");
 
   const boardEl = document.getElementById("board");
   const statusEl = document.getElementById("status");
@@ -100,7 +105,7 @@
   }
 
   function persistActiveGame() {
-    if (!Storage) return;
+    if (!Storage || state.replay) return;
     const g = state.game;
     const hasProgress =
       g.status === "playing" &&
@@ -165,6 +170,11 @@
       }
     }
 
+    const initBoardRaw =
+      (g.turnHistory[0] && g.turnHistory[0].startSnap && g.turnHistory[0].startSnap.board) ||
+      (g.turnSteps[0] && g.turnSteps[0].snapshot && g.turnSteps[0].snapshot.board) ||
+      g.board;
+
     Storage.recordCompletedGame(GAME_ID, {
       mode: state.mode,
       difficulty: state.mode === "ai" ? state.difficulty : null,
@@ -176,6 +186,7 @@
       resultLabel: buildResultSummary(g),
       moveCount: g.turnHistory.length,
       moves,
+      initialBoard: initBoardRaw.map((p) => (p ? (p.color === "g" ? p.type : p.type.toLowerCase()) : null)),
       finalBoard: g.board.map((p) => (p ? (p.color === "g" ? p.type : p.type.toLowerCase()) : null)),
       startedAt: state.startedAt,
       endedAt: Date.now(),
@@ -231,7 +242,7 @@
   }
 
   function canHumanInteract() {
-    if (state.isAiThinking || state.game.status !== "playing") return false;
+    if (state.replay || state.isAiThinking || state.game.status !== "playing") return false;
     if (state.game.phase === "setup") {
       return state.mode === "pvp" || state.game.setupTurn === state.humanColor;
     }
@@ -245,13 +256,18 @@
   }
 
   function renderPlayers() {
+    const r = state.replay;
+    const mode = r ? r.entry.mode : state.mode;
+    const humanColor = r ? r.entry.humanSide : state.humanColor;
+    const captured = r && r.frame && r.frame.captured ? r.frame.captured : state.game.captured;
+
     const topColor = state.flipped ? "g" : "s";
     const bottomColor = state.flipped ? "s" : "g";
 
     const labelFor = (color) => {
       const name = color === "g" ? "Gold" : "Silver";
-      if (state.mode === "ai") {
-        return color === state.humanColor ? `You (${name})` : `AI (${name})`;
+      if (mode === "ai") {
+        return color === humanColor ? `You (${name})` : `AI (${name})`;
       }
       return `Player (${name})`;
     };
@@ -262,7 +278,7 @@
     bottomSwatchEl.className = `player-swatch ${bottomColor === "g" ? "swatch-gold" : "swatch-silver"}`;
 
     const renderCap = (el, sideColor) => {
-      const list = state.game.captured[sideColor];
+      const list = captured[sideColor] || [];
       el.innerHTML = list
         .map((p) => {
           const cls = p.color === "g" ? "gold" : "silver";
@@ -276,6 +292,15 @@
   }
 
   function renderStatusAndSteps() {
+    if (state.replay) {
+      statusEl.classList.remove("status-win");
+      statusEl.textContent = state.replay.entry.resultLabel || "Saved Game Replay";
+      setupPanelEl.classList.add("hidden");
+      turnActionsEl.classList.add("hidden");
+      stepsBarEl.classList.add("hidden");
+      return;
+    }
+
     const g = state.game;
     statusEl.classList.remove("status-win");
 
@@ -340,6 +365,36 @@
   }
 
   function renderTurnLog() {
+    if (state.replay) {
+      const moves = Array.isArray(state.replay.entry.moves) ? state.replay.entry.moves : [];
+      const activeIdx = state.replay.index;
+      turnCountEl.textContent = `${moves.length} ${moves.length === 1 ? "turn" : "turns"}`;
+
+      if (moves.length === 0) {
+        moveListEl.innerHTML = `<li class="move-empty">No completed turns</li>`;
+        return;
+      }
+
+      moveListEl.innerHTML = moves
+        .map((line, idx) => {
+          return `<li class="move-row"><button type="button" class="replay-move-btn replay-move-line-btn${activeIdx === idx + 1 ? " active" : ""}" data-replay-ply="${idx + 1}">${line}</button></li>`;
+        })
+        .join("");
+
+      moveListEl.querySelectorAll(".replay-move-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          if (state.replay && state.replay.player) {
+            state.replay.player.goTo(Number(btn.dataset.replayPly));
+          }
+        });
+      });
+      const activeEl = moveListEl.querySelector(".replay-move-btn.active");
+      if (activeEl) {
+        activeEl.scrollIntoView({ block: "nearest" });
+      }
+      return;
+    }
+
     const hist = state.game.turnHistory;
     turnCountEl.textContent = `${hist.length} ${hist.length === 1 ? "turn" : "turns"}`;
 
@@ -358,7 +413,11 @@
   }
 
   function renderBoard() {
+    const r = state.replay;
     const g = state.game;
+    const board = r && r.frame && r.frame.fullBoard ? r.frame.fullBoard : g.board;
+    const isPlayingPhase = r ? true : g.phase === "playing";
+    const hiSet = new Set(r && r.frame ? r.frame.highlightSquares : []);
     const humanReady = canHumanInteract();
 
     const stepTargets = new Set();
@@ -398,7 +457,7 @@
         const row = state.flipped ? 7 - visualRow : visualRow;
         const col = state.flipped ? 7 - visualCol : visualCol;
         const sq = Engine.coordsToSquare(row, col);
-        const piece = g.board[sq];
+        const piece = board[sq];
         const isDark = (row + col) % 2 === 1;
         const trap = Engine.isTrap(sq);
 
@@ -415,6 +474,9 @@
 
         if (sq === state.setupSelectedSq || sq === state.selectedSq) {
           btn.classList.add("selected");
+        }
+        if (r && hiSet.has(sq)) {
+          btn.classList.add("last-move");
         }
         if (sq === state.pushSourceSq || sq === state.pushEnemySq) {
           btn.classList.add("push-source");
@@ -446,7 +508,7 @@
         }
 
         if (piece) {
-          const frozen = g.phase === "playing" && Engine.isFrozen(g.board, sq);
+          const frozen = isPlayingPhase && Engine.isFrozen(board, sq);
           const token = document.createElement("div");
           const movable =
             humanReady &&
@@ -493,6 +555,15 @@
   }
 
   function renderControls() {
+    if (state.replay) {
+      if (controlsSectionEl) controlsSectionEl.classList.add("hidden");
+      endTurnBtn.disabled = true;
+      undoStepBtn.disabled = true;
+      resignBtn.disabled = true;
+      return;
+    }
+
+    if (controlsSectionEl) controlsSectionEl.classList.remove("hidden");
     if (state.mode === "ai") {
       difficultyGroup.classList.remove("hidden");
       colorGroup.classList.remove("hidden");
@@ -705,7 +776,75 @@
     state.aiTimerIds.push(thinkId);
   }
 
+  function exitReplayMode(restoreSaved = true) {
+    if (!state.replay) return;
+    if (state.replay.player) {
+      state.replay.player.destroy();
+    }
+    state.replay = null;
+    if (replayMountEl) {
+      replayMountEl.innerHTML = "";
+      replayMountEl.classList.add("hidden");
+    }
+    if (restoreSaved) {
+      restoreSavedOrStartNew();
+    }
+  }
+
+  function enterReplayMode(entry) {
+    if (!Replay || !entry) return false;
+    const timeline = Replay.buildReplayTimeline(entry);
+    if (!timeline.ok || timeline.frames.length === 0) return false;
+
+    clearAiTimers();
+    state.isAiThinking = false;
+    state.setupSelectedSq = null;
+    clearSelection();
+    if (state.replay && state.replay.player) {
+      state.replay.player.destroy();
+    }
+
+    state.flipped = entry.mode === "ai" && entry.humanSide === "s";
+
+    const replayState = {
+      entry,
+      timeline,
+      player: null,
+      bar: null,
+      frame: timeline.frames[0],
+      index: 0,
+    };
+    state.replay = replayState;
+
+    const player = Replay.createReplayPlayer({
+      timeline,
+      initialIndex: 0,
+      onFrame: (frame, idx, _max, isStepForward) => {
+        replayState.frame = frame;
+        replayState.index = idx;
+        if (isStepForward) {
+          playTone(430, 0.06, "sine", 0);
+        }
+        renderAll();
+      },
+      onStateChange: (st) => {
+        if (replayState.bar) replayState.bar.sync(st);
+      },
+    });
+    replayState.player = player;
+    replayState.bar = Replay.mountBoardReplayBar(replayMountEl, entry, player, () => {
+      exitReplayMode(true);
+    });
+
+    player.emitCurrent();
+    if (timeline.frames.length > 1) {
+      player.play();
+    }
+    return true;
+  }
+
   function startNewGame() {
+    exitReplayMode(false);
     clearAiTimers();
     state.isAiThinking = false;
     state.setupSelectedSq = null;
@@ -895,7 +1034,10 @@
 
   if (statsBtn && HistoryUI) {
     statsBtn.addEventListener("click", () => {
-      HistoryUI.openGameModal(GAME_ID, { initialTab: "stats" });
+      HistoryUI.openGameModal(GAME_ID, {
+        initialTab: "stats",
+        onReplayOnBoard: enterReplayMode,
+      });
     });
   }
 
@@ -903,5 +1045,16 @@
   syncSegmentedButtons("[data-difficulty]", "difficulty", state.difficulty);
   syncSegmentedButtons("[data-color]", "color", state.humanColor);
   syncSoundButton();
-  restoreSavedOrStartNew();
+
+  const replayParam = new URLSearchParams(window.location.search).get("replay");
+  const replayEntry = replayParam && Storage
+    ? Storage.getHistory(GAME_ID).find((e) => e.id === replayParam)
+    : null;
+  if (replayEntry && enterReplayMode(replayEntry)) {
+    if (window.history && window.history.replaceState) {
+      window.history.replaceState({}, "", window.location.pathname);
+    }
+  } else {
+    restoreSavedOrStartNew();
+  }
 })();

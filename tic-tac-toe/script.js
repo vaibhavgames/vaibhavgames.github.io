@@ -140,6 +140,7 @@ function chooseAiMove(board, aiMark, difficulty) {
 if (typeof document !== "undefined") {
   const Storage = window.VaibhavStorage || null;
   const HistoryUI = window.VaibhavHistoryUI || null;
+  const Replay = window.VaibhavReplay || null;
   const GAME_ID = "tic-tac-toe";
 
   function loadPreferences() {
@@ -169,7 +170,11 @@ if (typeof document !== "undefined") {
     recorded: false,
     aiTimerId: null,
     audioCtx: null,
+    replay: null,
   };
+
+  const controlsSectionEl = document.querySelector(".controls");
+  const replayMountEl = document.getElementById("replay-mount");
 
   const boardEl = document.getElementById("board");
   const cells = Array.from(document.querySelectorAll(".cell"));
@@ -233,7 +238,7 @@ if (typeof document !== "undefined") {
   }
 
   function persistActiveGame() {
-    if (!Storage) return;
+    if (!Storage || state.replay) return;
     Storage.saveActiveGame(GAME_ID, {
       board: state.board,
       currentTurn: state.currentTurn,
@@ -261,6 +266,37 @@ if (typeof document !== "undefined") {
 
   function renderMoveHistory() {
     if (!moveListEl || !moveCountEl) return;
+
+    if (state.replay) {
+      const moves = Array.isArray(state.replay.entry.moves) ? state.replay.entry.moves : [];
+      const activeIdx = state.replay.index;
+      moveCountEl.textContent = `${moves.length} ${moves.length === 1 ? "move" : "moves"}`;
+
+      if (moves.length === 0) {
+        moveListEl.innerHTML = `<li class="move-empty">No moves recorded</li>`;
+        return;
+      }
+
+      moveListEl.innerHTML = moves
+        .map((m, idx) => {
+          return `<li class="move-row"><button type="button" class="replay-move-btn replay-move-line-btn${activeIdx === idx + 1 ? " active" : ""}" data-replay-ply="${idx + 1}"><span class="move-num">${idx + 1}.</span> ${m}</button></li>`;
+        })
+        .join("");
+
+      moveListEl.querySelectorAll(".replay-move-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          if (state.replay && state.replay.player) {
+            state.replay.player.goTo(Number(btn.dataset.replayPly));
+          }
+        });
+      });
+      const activeEl = moveListEl.querySelector(".replay-move-btn.active");
+      if (activeEl) {
+        activeEl.scrollIntoView({ block: "nearest" });
+      }
+      return;
+    }
+
     const count = state.moves.length;
     moveCountEl.textContent = `${count} ${count === 1 ? "move" : "moves"}`;
 
@@ -384,6 +420,20 @@ if (typeof document !== "undefined") {
   }
 
   function updateLabels() {
+    const r = state.replay;
+    if (r) {
+      if (controlsSectionEl) controlsSectionEl.classList.add("hidden");
+      if (r.entry.mode === "ai") {
+        labelXEl.textContent = r.entry.humanSide === "X" ? "You (X)" : "AI (X)";
+        labelOEl.textContent = r.entry.humanSide === "O" ? "You (O)" : "AI (O)";
+      } else {
+        labelXEl.textContent = "Player X";
+        labelOEl.textContent = "Player O";
+      }
+      return;
+    }
+
+    if (controlsSectionEl) controlsSectionEl.classList.remove("hidden");
     if (state.mode === "ai") {
       labelXEl.textContent = state.humanSymbol === "X" ? "You (X)" : "AI (X)";
       labelOEl.textContent = state.humanSymbol === "O" ? "You (O)" : "AI (O)";
@@ -422,7 +472,12 @@ if (typeof document !== "undefined") {
   }
 
   function renderBoard(winLine = []) {
+    const r = state.replay;
+    const board = r && r.frame ? r.frame.board : state.board;
+    const activeWinLine = r && r.frame && Array.isArray(r.frame.winLine) ? r.frame.winLine : winLine;
+    const hiSet = new Set(r && r.frame ? r.frame.highlightSquares : []);
     const canHumanAct =
+      !r &&
       !state.isGameOver &&
       !state.isAiThinking &&
       (state.mode === "pvp" || state.currentTurn === state.humanSymbol);
@@ -430,17 +485,20 @@ if (typeof document !== "undefined") {
     boardEl.dataset.turn = canHumanAct ? state.currentTurn : "";
 
     cells.forEach((cell, index) => {
-      const value = state.board[index];
+      const value = board[index];
       const row = Math.floor(index / 3) + 1;
       const col = (index % 3) + 1;
 
       cell.textContent = value ?? "";
-      cell.classList.remove("x", "o", "win");
+      cell.classList.remove("x", "o", "win", "replay-last");
       if (value) {
         cell.classList.add(value.toLowerCase());
       }
-      if (winLine.includes(index)) {
+      if (activeWinLine.includes(index)) {
         cell.classList.add("win");
+      }
+      if (r && hiSet.has(index)) {
+        cell.classList.add("replay-last");
       }
 
       cell.disabled = !canHumanAct || value !== null;
@@ -450,7 +508,7 @@ if (typeof document !== "undefined") {
       );
     });
 
-    resignBtn.disabled = state.isGameOver;
+    resignBtn.disabled = Boolean(r) || state.isGameOver;
   }
 
   function finishRound(winResult) {
@@ -587,7 +645,77 @@ if (typeof document !== "undefined") {
     }
   }
 
+  function exitReplayMode(restoreSaved = true) {
+    if (!state.replay) return;
+    if (state.replay.player) {
+      state.replay.player.destroy();
+    }
+    state.replay = null;
+    if (replayMountEl) {
+      replayMountEl.innerHTML = "";
+      replayMountEl.classList.add("hidden");
+    }
+    cells.forEach((cell) => cell.classList.remove("replay-last"));
+    if (restoreSaved) {
+      restoreSavedOrStartNew();
+    }
+  }
+
+  function enterReplayMode(entry) {
+    if (!Replay || !entry) return false;
+    const timeline = Replay.buildReplayTimeline(entry);
+    if (!timeline.ok || timeline.frames.length === 0) return false;
+
+    clearTimeout(state.aiTimerId);
+    state.isAiThinking = false;
+    if (state.replay && state.replay.player) {
+      state.replay.player.destroy();
+    }
+
+    const replayState = {
+      entry,
+      timeline,
+      player: null,
+      bar: null,
+      frame: timeline.frames[0],
+      index: 0,
+    };
+    state.replay = replayState;
+
+    const player = Replay.createReplayPlayer({
+      timeline,
+      initialIndex: 0,
+      onFrame: (frame, idx, _max, isStepForward) => {
+        replayState.frame = frame;
+        replayState.index = idx;
+        if (isStepForward) {
+          const sq = frame.highlightSquares && frame.highlightSquares[0];
+          const mark = sq !== undefined ? frame.board[sq] : null;
+          playMoveSound(mark || "X");
+        }
+        updateLabels();
+        renderBoard();
+        renderMoveHistory();
+        renderStatus(entry.resultLabel || "Saved Game Replay");
+      },
+      onStateChange: (st) => {
+        if (replayState.bar) replayState.bar.sync(st);
+      },
+    });
+    replayState.player = player;
+    replayState.bar = Replay.mountBoardReplayBar(replayMountEl, entry, player, () => {
+      exitReplayMode(true);
+    });
+
+    player.emitCurrent();
+    if (timeline.frames.length > 1) {
+      player.play();
+    }
+    return true;
+  }
+
   function startNewRound() {
+    exitReplayMode(false);
     clearTimeout(state.aiTimerId);
     state.board = Array(9).fill(null);
     state.currentTurn = "X";
@@ -750,6 +878,7 @@ if (typeof document !== "undefined") {
     statsBtn.addEventListener("click", () => {
       HistoryUI.openGameModal(GAME_ID, {
         initialTab: "stats",
+        onReplayOnBoard: enterReplayMode,
         onUpdate: () => {
           state.scores = loadScores();
           renderScores();
@@ -763,7 +892,18 @@ if (typeof document !== "undefined") {
   syncSegmentedButtons("[data-symbol]", "symbol", state.humanSymbol);
   syncSoundButton();
   renderScores();
-  restoreSavedOrStartNew();
+
+  const replayParam = new URLSearchParams(window.location.search).get("replay");
+  const replayEntry = replayParam && Storage
+    ? Storage.getHistory(GAME_ID).find((e) => e.id === replayParam)
+    : null;
+  if (replayEntry && enterReplayMode(replayEntry)) {
+    if (window.history && window.history.replaceState) {
+      window.history.replaceState({}, "", window.location.pathname);
+    }
+  } else {
+    restoreSavedOrStartNew();
+  }
 }
 
 if (typeof module !== "undefined" && module.exports) {
