@@ -59,6 +59,7 @@
   const colorBtn2 = document.getElementById("color-btn-2");
   const undoBtn = document.getElementById("undo-btn");
   const flipBtn = document.getElementById("flip-btn");
+  const resignBtn = document.getElementById("resign-btn");
   const newGameBtn = document.getElementById("new-game-btn");
   const soundToggleBtn = document.getElementById("sound-toggle");
   const soundIconEl = document.getElementById("sound-icon");
@@ -196,13 +197,23 @@
 
     if (g.status === "win") {
       const winnerLabel = colorName(g.winner);
-      const reason = g.endReason === "no_moves" ? "no moves left" : "all pieces captured";
+      const loserLabel = colorName(g.winner === "w" ? "b" : "w");
+      const reason =
+        g.endReason === "resignation"
+          ? `${loserLabel} resigned`
+          : g.endReason === "no_moves"
+            ? "no moves left"
+            : "all pieces captured";
       statusEl.classList.add("status-win");
       if (state.mode === "ai") {
+        const aiReason =
+          g.endReason === "resignation"
+            ? (g.winner === state.humanColor ? "AI resigned" : "you resigned")
+            : reason;
         statusEl.textContent =
           g.winner === state.humanColor
-            ? `You win (${winnerLabel}) — ${reason}!`
-            : `AI wins (${winnerLabel}) — ${reason}!`;
+            ? `You win (${winnerLabel}) — ${aiReason}!`
+            : `AI wins (${winnerLabel}) — ${aiReason}!`;
       } else {
         statusEl.textContent = `${winnerLabel} wins — ${reason}!`;
       }
@@ -455,8 +466,11 @@
     }
 
     const canUndo =
-      !state.isAiThinking && (state.jumpState !== null || state.game.history.length > 0);
+      !state.isAiThinking &&
+      state.game.endReason !== "resignation" &&
+      (state.jumpState !== null || state.game.history.length > 0);
     undoBtn.disabled = !canUndo;
+    resignBtn.disabled = state.game.status !== "playing";
   }
 
   function renderAll() {
@@ -581,7 +595,7 @@
   }
 
   function cancelJumpOrUndo() {
-    if (state.isAiThinking) return;
+    if (state.isAiThinking || state.game.endReason === "resignation") return;
 
     if (state.jumpState) {
       clearSelection();
@@ -645,6 +659,20 @@
   flipBtn.addEventListener("click", () => {
     state.flipped = !state.flipped;
     renderAll();
+  });
+
+  resignBtn.addEventListener("click", () => {
+    if (state.game.status !== "playing") return;
+    clearTimeout(state.aiTimerId);
+    state.isAiThinking = false;
+    clearSelection();
+
+    const loser = state.mode === "ai" ? state.humanColor : state.game.turn;
+    if (Engine.resignGame(state.game, loser)) {
+      playTone(349.23, 0.14, "sine", 0);
+      playTone(293.66, 0.2, "sine", 0.12);
+      renderAll();
+    }
   });
 
   newGameBtn.addEventListener("click", startNewGame);

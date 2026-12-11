@@ -731,6 +731,14 @@
     return entry;
   }
 
+  function resignGame(game, color) {
+    if (game.status !== "playing") return false;
+    const loser = color === "w" || color === "b" ? color : game.turn;
+    game.status = "resigned";
+    game.winner = opponent(loser);
+    return true;
+  }
+
   function isEndgame(board) {
     let nonPawnMaterial = 0;
     for (let i = 0; i < 64; i += 1) {
@@ -928,6 +936,7 @@
     getLegalMoves,
     makeMove,
     undoMove,
+    resignGame,
     chooseAiMove,
     evaluateBoard,
   };

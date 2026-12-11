@@ -163,6 +163,7 @@ if (typeof document !== "undefined") {
   const difficultyGroup = document.getElementById("difficulty-group");
   const symbolGroup = document.getElementById("symbol-group");
   const newRoundBtn = document.getElementById("new-round-btn");
+  const resignBtn = document.getElementById("resign-btn");
   const resetScoresBtn = document.getElementById("reset-scores-btn");
   const soundToggleBtn = document.getElementById("sound-toggle");
   const soundIconEl = document.getElementById("sound-icon");
@@ -237,6 +238,11 @@ if (typeof document !== "undefined") {
     playTone(293.66, 0.18, "sine", 0.12);
   }
 
+  function playResignSound() {
+    playTone(349.23, 0.14, "sine", 0);
+    playTone(293.66, 0.2, "sine", 0.12);
+  }
+
   function getAiSymbol() {
     return state.humanSymbol === "X" ? "O" : "X";
   }
@@ -307,6 +313,8 @@ if (typeof document !== "undefined") {
         `Row ${row}, Column ${col}, ${value ? `marked ${value}` : "empty"}`
       );
     });
+
+    resignBtn.disabled = state.isGameOver;
   }
 
   function finishRound(winResult) {
@@ -394,6 +402,33 @@ if (typeof document !== "undefined") {
     }, 320);
   }
 
+  function resignRound() {
+    if (state.isGameOver) {
+      return;
+    }
+
+    clearTimeout(state.aiTimerId);
+    state.isGameOver = true;
+    state.isAiThinking = false;
+
+    const loser = state.mode === "ai" ? state.humanSymbol : state.currentTurn;
+    const winner = loser === "X" ? "O" : "X";
+
+    state.scores[winner] += 1;
+    saveScores();
+    renderScores();
+    renderBoard();
+    playResignSound();
+
+    const winnerSpan = `<span class="mark-${winner.toLowerCase()}">${winner}</span>`;
+    const loserSpan = `<span class="mark-${loser.toLowerCase()}">${loser}</span>`;
+    if (state.mode === "ai") {
+      renderStatus(`AI (${winnerSpan}) wins — you resigned!`);
+    } else {
+      renderStatus(`Player ${winnerSpan} wins — Player ${loserSpan} resigned!`);
+    }
+  }
+
   function startNewRound() {
     clearTimeout(state.aiTimerId);
     state.board = Array(9).fill(null);
@@ -460,6 +495,7 @@ if (typeof document !== "undefined") {
   bindSegmentedGroup("[data-symbol]", "symbol", "humanSymbol", startNewRound);
 
   newRoundBtn.addEventListener("click", startNewRound);
+  resignBtn.addEventListener("click", resignRound);
 
   resetScoresBtn.addEventListener("click", () => {
     state.scores = { X: 0, O: 0, draw: 0 };

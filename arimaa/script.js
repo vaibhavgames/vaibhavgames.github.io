@@ -74,6 +74,7 @@
   const difficultyGroup = document.getElementById("difficulty-group");
   const colorGroup = document.getElementById("color-group");
   const flipBtn = document.getElementById("flip-btn");
+  const resignBtn = document.getElementById("resign-btn");
   const newGameBtn = document.getElementById("new-game-btn");
   const soundToggleBtn = document.getElementById("sound-toggle");
   const soundIconEl = document.getElementById("sound-icon");
@@ -178,11 +179,16 @@
     if (g.status === "win") {
       statusEl.classList.add("status-win");
       const winnerName = g.winner === "g" ? "Gold" : "Silver";
+      const loserName = g.winner === "g" ? "Silver" : "Gold";
       const reasonMap = {
         goal: "Rabbit reached goal rank",
         elimination: "all enemy Rabbits captured",
         immobilization: "opponent immobilized",
         repetition: "threefold repetition",
+        resignation:
+          state.mode === "ai"
+            ? (g.winner === state.humanColor ? "AI resigned" : "you resigned")
+            : `${loserName} resigned`,
       };
       const reasonText = reasonMap[g.winReason] || g.winReason;
       if (state.mode === "ai") {
@@ -399,6 +405,7 @@
       g.phase !== "playing" ||
       g.status !== "playing" ||
       (g.turnSteps.length === 0 && g.turnHistory.length === 0);
+    resignBtn.disabled = g.status !== "playing";
   }
 
   function renderAll() {
@@ -681,6 +688,23 @@
   flipBtn.addEventListener("click", () => {
     state.flipped = !state.flipped;
     renderAll();
+  });
+
+  resignBtn.addEventListener("click", () => {
+    const g = state.game;
+    if (g.status !== "playing") return;
+    clearAiTimers();
+    state.isAiThinking = false;
+    state.setupSelectedSq = null;
+    clearSelection();
+
+    const activeSide = g.phase === "setup" ? g.setupTurn : g.turn;
+    const loser = state.mode === "ai" ? state.humanColor : activeSide;
+    if (Engine.resignGame(g, loser)) {
+      playTone(349.23, 0.14, "sine", 0);
+      playTone(293.66, 0.2, "sine", 0.12);
+      renderAll();
+    }
   });
 
   newGameBtn.addEventListener("click", startNewGame);

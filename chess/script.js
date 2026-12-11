@@ -82,6 +82,7 @@
   const colorGroup = document.getElementById("color-group");
   const undoBtn = document.getElementById("undo-btn");
   const flipBtn = document.getElementById("flip-btn");
+  const resignBtn = document.getElementById("resign-btn");
   const newGameBtn = document.getElementById("new-game-btn");
   const soundToggleBtn = document.getElementById("sound-toggle");
   const soundIconEl = document.getElementById("sound-icon");
@@ -212,6 +213,21 @@
             : `Checkmate — AI wins (${winnerLabel})!`;
       } else {
         statusEl.textContent = `Checkmate — ${winnerLabel} wins!`;
+      }
+      return;
+    }
+
+    if (g.status === "resigned") {
+      const winnerLabel = g.winner === "w" ? "White" : "Black";
+      const loserLabel = g.winner === "w" ? "Black" : "White";
+      statusEl.classList.add("status-win");
+      if (state.mode === "ai") {
+        statusEl.textContent =
+          g.winner === state.humanColor
+            ? `You win (${winnerLabel}) — AI resigned!`
+            : `AI wins (${winnerLabel}) — you resigned!`;
+      } else {
+        statusEl.textContent = `${winnerLabel} wins — ${loserLabel} resigned!`;
       }
       return;
     }
@@ -381,7 +397,11 @@
     }
 
     const minUndo = state.mode === "ai" && state.game.turn === getAiColor() ? 1 : 1;
-    undoBtn.disabled = state.isAiThinking || state.game.history.length < minUndo;
+    undoBtn.disabled =
+      state.isAiThinking ||
+      state.game.status === "resigned" ||
+      state.game.history.length < minUndo;
+    resignBtn.disabled = state.game.status !== "playing";
   }
 
   function renderAll() {
@@ -534,7 +554,7 @@
   bindSegmented("[data-color]", "color", "humanColor", startNewGame);
 
   undoBtn.addEventListener("click", () => {
-    if (state.isAiThinking || state.game.history.length === 0) return;
+    if (state.isAiThinking || state.game.status === "resigned" || state.game.history.length === 0) return;
     promoModal.classList.add("hidden");
     state.pendingPromotion = null;
     clearSelection();
@@ -555,6 +575,22 @@
   flipBtn.addEventListener("click", () => {
     state.flipped = !state.flipped;
     renderAll();
+  });
+
+  resignBtn.addEventListener("click", () => {
+    if (state.game.status !== "playing") return;
+    clearTimeout(state.aiTimerId);
+    state.isAiThinking = false;
+    state.pendingPromotion = null;
+    promoModal.classList.add("hidden");
+    clearSelection();
+
+    const loser = state.mode === "ai" ? state.humanColor : state.game.turn;
+    if (Engine.resignGame(state.game, loser)) {
+      playTone(349.23, 0.14, "sine", 0);
+      playTone(293.66, 0.2, "sine", 0.12);
+      renderAll();
+    }
   });
 
   newGameBtn.addEventListener("click", startNewGame);

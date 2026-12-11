@@ -540,6 +540,15 @@
     return u.move;
   }
 
+  function resignGame(game, color) {
+    if (game.status !== "playing") return false;
+    const loser = color === "w" || color === "b" ? color : game.turn;
+    game.status = "win";
+    game.winner = opponent(loser);
+    game.endReason = "resignation";
+    return true;
+  }
+
   // ==================== AI ENGINE ====================
 
   function evaluateBoard(game, perspective) {
@@ -834,6 +843,7 @@
     hasMandatoryCapture,
     makeMove,
     undoMove,
+    resignGame,
     chooseAiMove,
     evaluateBoard,
     formatMoveNotation,

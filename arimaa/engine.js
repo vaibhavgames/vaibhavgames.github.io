@@ -594,6 +594,16 @@
     return true;
   }
 
+  function resignGame(game, color) {
+    if (game.status !== "playing") return false;
+    const activeColor = game.phase === "setup" ? game.setupTurn : game.turn;
+    const loser = color === "g" || color === "s" ? color : activeColor;
+    game.status = "win";
+    game.winner = opponent(loser);
+    game.winReason = "resignation";
+    return true;
+  }
+
   // ---- AI Evaluation & Beam Search ----
 
   function evaluateBoard(board, aiColor) {
@@ -829,6 +839,7 @@
     canEndTurn,
     endTurn,
     undoFullTurn,
+    resignGame,
     chooseAiTurn,
     boardKey,
   };

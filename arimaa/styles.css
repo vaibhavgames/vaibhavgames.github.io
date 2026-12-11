@@ -599,6 +599,10 @@
   gap: 10px;
 }
 
+.action-wide {
+  grid-column: 1 / -1;
+}
+
 .btn:disabled {
   opacity: 0.45;
   cursor: not-allowed;
