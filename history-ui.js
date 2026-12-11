@@ -338,11 +338,11 @@
           </div>
           <div class="stat-tile accent-win">
             <span class="stat-value">${stats.wins}</span>
-            <span class="stat-label">AI Wins</span>
+            <span class="stat-label">Wins vs AI</span>
           </div>
           <div class="stat-tile accent-loss">
             <span class="stat-value">${stats.losses}</span>
-            <span class="stat-label">AI Losses</span>
+            <span class="stat-label">Losses vs AI</span>
           </div>
           <div class="stat-tile">
             <span class="stat-value">${stats.draws}</span>
@@ -350,11 +350,11 @@
           </div>
           <div class="stat-tile">
             <span class="stat-value">${winRate}</span>
-            <span class="stat-label">AI Win Rate</span>
+            <span class="stat-label">Win Rate vs AI</span>
           </div>
           <div class="stat-tile">
             <span class="stat-value">${stats.currentStreak} / ${stats.bestStreak}</span>
-            <span class="stat-label">Streak (Now / Best)</span>
+            <span class="stat-label">Win Streak (Now / Best)</span>
           </div>
           <div class="stat-tile">
             <span class="stat-value">${avgMoves}</span>
@@ -653,11 +653,11 @@
             </div>
             <div class="stat-tile accent-win">
               <span class="stat-value">${agg.wins}</span>
-              <span class="stat-label">AI Wins</span>
+              <span class="stat-label">Wins vs AI</span>
             </div>
             <div class="stat-tile">
               <span class="stat-value">${winRate}</span>
-              <span class="stat-label">AI Win Rate</span>
+              <span class="stat-label">Win Rate vs AI</span>
             </div>
             <div class="stat-tile">
               <span class="stat-value">${agg.bestStreak}</span>
