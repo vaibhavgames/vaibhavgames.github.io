@@ -7,9 +7,21 @@
   const Replay = window.VaibhavReplay || null;
   const GAME_ID = "chess";
 
+  function normalizeDifficulty(val) {
+    if (Storage && typeof Storage.normalizeDifficulty === "function") {
+      return Storage.normalizeDifficulty(val, "4");
+    }
+    const s = String(val ?? "4");
+    if (["1", "2", "3", "4", "5", "6", "7", "8"].includes(s)) return s;
+    if (s === "easy") return "2";
+    if (s === "medium") return "4";
+    if (s === "hard") return "7";
+    return "4";
+  }
+
   const initialPrefs = Storage
     ? Storage.getPreferences(GAME_ID)
-    : { mode: "ai", difficulty: "medium", humanColor: "w", soundEnabled: true };
+    : { mode: "ai", difficulty: "4", humanColor: "w", soundEnabled: true };
 
   // Crisp Staunton-style SVG paths (45x45 viewBox) for reliable cross-OS rendering.
   function pieceSvg(color, type) {
@@ -63,7 +75,7 @@
   const state = {
     game: Engine.createGame(),
     mode: initialPrefs.mode === "pvp" ? "pvp" : "ai", // "ai" | "pvp"
-    difficulty: ["easy", "medium", "hard"].includes(initialPrefs.difficulty) ? initialPrefs.difficulty : "medium",
+    difficulty: normalizeDifficulty(initialPrefs.difficulty),
     humanColor: initialPrefs.humanColor === "b" ? "b" : "w", // "w" | "b"
     flipped: false,
     selectedSquare: null,
@@ -93,6 +105,7 @@
   const topCapturedEl = document.getElementById("top-captured");
   const bottomCapturedEl = document.getElementById("bottom-captured");
   const difficultyGroup = document.getElementById("difficulty-group");
+  const engineLevelBadge = document.getElementById("engine-level-badge");
   const colorGroup = document.getElementById("color-group");
   const undoBtn = document.getElementById("undo-btn");
   const flipBtn = document.getElementById("flip-btn");
@@ -551,6 +564,10 @@
     if (state.mode === "ai") {
       difficultyGroup.classList.remove("hidden");
       colorGroup.classList.remove("hidden");
+      if (engineLevelBadge) {
+        engineLevelBadge.textContent =
+          state.difficulty === "8" ? "Stockfish 19 • Max" : `Stockfish 19 • Lvl ${state.difficulty}`;
+      }
     } else {
       difficultyGroup.classList.add("hidden");
       colorGroup.classList.add("hidden");
@@ -651,6 +668,128 @@
     }
   }
 
+  const STOCKFISH_LEVELS = {
+    "1": { limitStrength: false, skill: 0, elo: 1320, depth: 2, movetime: 60 },
+    "2": { limitStrength: false, skill: 3, elo: 1320, depth: 4, movetime: 100 },
+    "3": { limitStrength: false, skill: 7, elo: 1320, depth: 6, movetime: 150 },
+    "4": { limitStrength: true, skill: 10, elo: 1550, depth: 8, movetime: 250 },
+    "5": { limitStrength: true, skill: 13, elo: 1850, depth: 10, movetime: 400 },
+    "6": { limitStrength: true, skill: 16, elo: 2200, depth: 12, movetime: 650 },
+    "7": { limitStrength: true, skill: 18, elo: 2600, depth: 15, movetime: 950 },
+    "8": { limitStrength: false, skill: 20, elo: 3190, depth: 0, movetime: 1400 },
+  };
+
+  let sfWorker = null;
+  let sfReady = false;
+  let sfBootFailed = false;
+  let sfWaiters = [];
+  let sfPendingSearch = null;
+  let aiSearchSeq = 0;
+
+  function ensureStockfish() {
+    if (sfBootFailed || typeof Worker === "undefined") {
+      return Promise.reject(new Error("Web Worker unavailable"));
+    }
+    if (sfReady && sfWorker) {
+      return Promise.resolve(sfWorker);
+    }
+    return new Promise((resolve, reject) => {
+      sfWaiters.push({ resolve, reject });
+      if (sfWorker) return;
+
+      try {
+        sfWorker = new Worker("engines/stockfish-19-lite-single.js");
+      } catch (err) {
+        sfBootFailed = true;
+        const waiters = sfWaiters.splice(0);
+        waiters.forEach((w) => w.reject(err));
+        return;
+      }
+
+      let sawUciOk = false;
+      sfWorker.onmessage = (e) => {
+        const line = typeof e.data === "string" ? e.data.trim() : "";
+        if (!line) return;
+
+        if (line === "uciok") {
+          sawUciOk = true;
+          sfWorker.postMessage("isready");
+        } else if (line === "readyok") {
+          if (!sfReady) {
+            sfReady = true;
+            const waiters = sfWaiters.splice(0);
+            waiters.forEach((w) => w.resolve(sfWorker));
+          }
+        } else if (line.startsWith("bestmove ")) {
+          const bestStr = line.split(/\s+/)[1];
+          if (sfPendingSearch) {
+            const cur = sfPendingSearch;
+            sfPendingSearch = null;
+            cur.resolve(bestStr);
+          }
+        }
+      };
+
+      sfWorker.onerror = (err) => {
+        sfBootFailed = true;
+        if (sfPendingSearch) {
+          const cur = sfPendingSearch;
+          sfPendingSearch = null;
+          cur.reject(err);
+        }
+        const waiters = sfWaiters.splice(0);
+        waiters.forEach((w) => w.reject(err));
+      };
+
+      sfWorker.postMessage("uci");
+      setTimeout(() => {
+        if (!sawUciOk && !sfReady) {
+          sfBootFailed = true;
+          const waiters = sfWaiters.splice(0);
+          waiters.forEach((w) => w.reject(new Error("Stockfish init timeout")));
+        }
+      }, 15000);
+    });
+  }
+
+  function queryStockfishBestMove(fen, levelKey) {
+    const cfg = STOCKFISH_LEVELS[levelKey] || STOCKFISH_LEVELS["4"];
+    return ensureStockfish().then((worker) => {
+      return new Promise((resolve, reject) => {
+        if (sfPendingSearch) {
+          worker.postMessage("stop");
+          const prev = sfPendingSearch;
+          sfPendingSearch = null;
+          prev.reject(new Error("Superseded"));
+        }
+        sfPendingSearch = { resolve, reject };
+        worker.postMessage(`setoption name Skill Level value ${cfg.skill}`);
+        worker.postMessage(`setoption name UCI_LimitStrength value ${cfg.limitStrength}`);
+        if (cfg.limitStrength) {
+          worker.postMessage(`setoption name UCI_Elo value ${cfg.elo}`);
+        }
+        worker.postMessage(`position fen ${fen}`);
+        const goCmd = cfg.depth > 0
+          ? `go depth ${cfg.depth} movetime ${cfg.movetime}`
+          : `go movetime ${cfg.movetime}`;
+        worker.postMessage(goCmd);
+      });
+    });
+  }
+
+  function cancelPendingAi() {
+    aiSearchSeq += 1;
+    clearTimeout(state.aiTimerId);
+    if (sfWorker && sfPendingSearch) {
+      try {
+        sfWorker.postMessage("stop");
+      } catch {
+        // ignore
+      }
+      sfPendingSearch = null;
+    }
+  }
+
   function scheduleAiIfNeeded() {
     if (
       state.mode !== "ai" ||
@@ -666,16 +805,32 @@
     renderStatus();
     renderControls();
 
-    clearTimeout(state.aiTimerId);
-    state.aiTimerId = setTimeout(() => {
+    cancelPendingAi();
+    const mySeq = aiSearchSeq;
+    const fen = Engine.gameToFen(state.game);
+    const levelKey = state.difficulty;
+
+    state.aiTimerId = setTimeout(async () => {
+      if (mySeq !== aiSearchSeq) return;
+      let move = null;
+      try {
+        const uci = await queryStockfishBestMove(fen, levelKey);
+        if (mySeq !== aiSearchSeq) return;
+        move = Engine.uciToMove(state.game, uci);
+      } catch {
+        // Fallback to built-in JS engine (e.g. file:// protocol)
+      }
+      if (mySeq !== aiSearchSeq) return;
+      if (!move) {
+        move = Engine.chooseAiMove(state.game, levelKey);
+      }
       state.isAiThinking = false;
-      const move = Engine.chooseAiMove(state.game, state.difficulty);
       if (move) {
         executeMove(move);
       } else {
         renderAll();
       }
-    }, 240);
+    }, 120);
   }
 
   function exitReplayMode(restoreSaved = true) {
@@ -698,7 +853,7 @@
     const timeline = Replay.buildReplayTimeline(entry);
     if (!timeline.ok || timeline.frames.length === 0) return false;
 
-    clearTimeout(state.aiTimerId);
+    cancelPendingAi();
     state.isAiThinking = false;
     state.pendingPromotion = null;
     promoModal.classList.add("hidden");
@@ -748,7 +903,7 @@
 
   function startNewGame() {
     exitReplayMode(false);
-    clearTimeout(state.aiTimerId);
+    cancelPendingAi();
     state.isAiThinking = false;
     state.pendingPromotion = null;
     promoModal.classList.add("hidden");
@@ -787,7 +942,7 @@
       saved.game.history.length > 0
     ) {
       state.mode = saved.mode === "pvp" ? "pvp" : "ai";
-      state.difficulty = ["easy", "medium", "hard"].includes(saved.difficulty) ? saved.difficulty : "medium";
+      state.difficulty = normalizeDifficulty(saved.difficulty);
       state.humanColor = saved.humanColor === "b" ? "b" : "w";
       state.flipped = Boolean(saved.flipped);
       state.startedAt = Number.isFinite(saved.startedAt) ? saved.startedAt : Date.now();
@@ -825,6 +980,7 @@
 
   bindSegmented("[data-mode]", "mode", "mode", startNewGame);
   bindSegmented("[data-difficulty]", "difficulty", "difficulty", () => {
+    renderControls();
     if (state.game.history.length === 0) {
       scheduleAiIfNeeded();
     }
@@ -859,7 +1015,7 @@
 
   resignBtn.addEventListener("click", () => {
     if (state.game.status !== "playing") return;
-    clearTimeout(state.aiTimerId);
+    cancelPendingAi();
     state.isAiThinking = false;
     state.pendingPromotion = null;
     promoModal.classList.add("hidden");

@@ -272,7 +272,7 @@
               extended = true;
               capturedSet.add(sq);
               path.push(landSq);
-              captures.push(landSq);
+              captures.push(sq);
 
               dfs(landSq, capturedSet, path, captures);
 
@@ -745,15 +745,25 @@
     return best;
   }
 
-  function chooseAiMove(game, difficulty = "medium") {
+  function normalizeDifficulty(difficulty) {
+    const s = String(difficulty ?? "4");
+    if (["1", "2", "3", "4", "5", "6", "7", "8"].includes(s)) return s;
+    if (s === "easy") return "2";
+    if (s === "medium") return "4";
+    if (s === "hard") return "7";
+    return "4";
+  }
+
+  function chooseAiMove(game, difficulty = "4") {
     const legal = getLegalMoves(game);
     if (legal.length === 0) return null;
     if (legal.length === 1) return legal[0];
 
     const aiColor = game.turn;
+    const level = Number(normalizeDifficulty(difficulty));
 
-    if (difficulty === "easy") {
-      if (Math.random() < 0.35) {
+    if (level <= 2) {
+      if (Math.random() < (level === 1 ? 0.6 : 0.25)) {
         return legal[Math.floor(Math.random() * legal.length)];
       }
       let bestScore = -Infinity;
@@ -772,10 +782,13 @@
       return bestMoves[Math.floor(Math.random() * bestMoves.length)];
     }
 
-    const isHard = difficulty === "hard";
-    const maxDepth = isHard ? (game.config.flyingKing ? 6 : 8) : 4;
-    const budgetMs = isHard ? 450 : 150;
-    const useQuiescence = isHard;
+    const depthTable = game.config.flyingKing
+      ? [0, 1, 2, 2, 3, 4, 5, 6, 7]
+      : [0, 1, 2, 3, 4, 5, 6, 7, 9];
+    const budgetTable = [0, 50, 80, 120, 180, 260, 380, 550, 850];
+    const maxDepth = depthTable[level] || 4;
+    const budgetMs = budgetTable[level] || 200;
+    const useQuiescence = level >= 5;
 
     const searchCtx = {
       nodes: 0,

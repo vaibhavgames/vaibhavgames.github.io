@@ -7,9 +7,21 @@
   const Replay = window.VaibhavReplay || null;
   const GAME_ID = "arimaa";
 
+  function normalizeDifficulty(val) {
+    if (Storage && typeof Storage.normalizeDifficulty === "function") {
+      return Storage.normalizeDifficulty(val, "4");
+    }
+    const s = String(val ?? "4");
+    if (["1", "2", "3", "4", "5", "6", "7", "8"].includes(s)) return s;
+    if (s === "easy") return "2";
+    if (s === "medium") return "4";
+    if (s === "hard") return "7";
+    return "4";
+  }
+
   const initialPrefs = Storage
     ? Storage.getPreferences(GAME_ID)
-    : { mode: "ai", difficulty: "medium", humanColor: "g", soundEnabled: true };
+    : { mode: "ai", difficulty: "4", humanColor: "g", soundEnabled: true };
 
   // Clean animal silhouettes (viewBox 0 0 32 32) using currentColor
   function pieceIconSvg(type) {
@@ -47,7 +59,7 @@
   const state = {
     game: Engine.createGame(false),
     mode: initialPrefs.mode === "pvp" ? "pvp" : "ai", // "ai" | "pvp"
-    difficulty: ["easy", "medium", "hard"].includes(initialPrefs.difficulty) ? initialPrefs.difficulty : "medium",
+    difficulty: normalizeDifficulty(initialPrefs.difficulty),
     humanColor: initialPrefs.humanColor === "s" ? "s" : "g", // "g" | "s"
     flipped: false,
     setupSelectedSq: null,
@@ -87,6 +99,7 @@
   const topCapturedEl = document.getElementById("top-captured");
   const bottomCapturedEl = document.getElementById("bottom-captured");
   const difficultyGroup = document.getElementById("difficulty-group");
+  const engineLevelBadge = document.getElementById("engine-level-badge");
   const colorGroup = document.getElementById("color-group");
   const flipBtn = document.getElementById("flip-btn");
   const resignBtn = document.getElementById("resign-btn");
@@ -568,6 +581,10 @@
     if (state.mode === "ai") {
       difficultyGroup.classList.remove("hidden");
       colorGroup.classList.remove("hidden");
+      if (engineLevelBadge) {
+        engineLevelBadge.textContent =
+          state.difficulty === "8" ? "bot_sharp • Max" : `bot_sharp • Lvl ${state.difficulty}`;
+      }
     } else {
       difficultyGroup.classList.add("hidden");
       colorGroup.classList.add("hidden");
@@ -706,16 +723,239 @@
     }
   }
 
-  function scheduleAiSetupIfNeeded() {
+  const SHARP_LEVELS = {
+    "1": { maxDepth: 4, maxTime: 0.04, randDelta: 120, setupMode: 3 },
+    "2": { maxDepth: 4, maxTime: 0.08, randDelta: 60, setupMode: 2 },
+    "3": { maxDepth: 8, maxTime: 0.14, randDelta: 35, setupMode: 2 },
+    "4": { maxDepth: 8, maxTime: 0.25, randDelta: 20, setupMode: 1 },
+    "5": { maxDepth: 12, maxTime: 0.40, randDelta: 12, setupMode: 1 },
+    "6": { maxDepth: 12, maxTime: 0.65, randDelta: 6, setupMode: 1 },
+    "7": { maxDepth: 16, maxTime: 1.00, randDelta: 2, setupMode: 1 },
+    "8": { maxDepth: 96, maxTime: 1.60, randDelta: 0, setupMode: 1 },
+  };
+
+  let aiWorker = null;
+  let aiWorkerFailed = false;
+  let aiReqId = 0;
+  const aiPending = new Map();
+  let aiSearchSeq = 0;
+
+  function ensureAiWorker() {
+    if (aiWorkerFailed || typeof Worker === "undefined") {
+      return null;
+    }
+    if (aiWorker) return aiWorker;
+    try {
+      aiWorker = new Worker("ai-worker.js");
+      aiWorker.onmessage = (e) => {
+        const m = e.data;
+        if (!m || !m.id) return;
+        const p = aiPending.get(m.id);
+        if (!p) return;
+        aiPending.delete(m.id);
+        if (m.type === "error") p.reject(new Error(m.message || "Worker error"));
+        else p.resolve(m);
+      };
+      aiWorker.onerror = (err) => {
+        aiWorkerFailed = true;
+        for (const p of aiPending.values()) p.reject(err);
+        aiPending.clear();
+      };
+      return aiWorker;
+    } catch {
+      aiWorkerFailed = true;
+      return null;
+    }
+  }
+
+  function callWorker(payload) {
+    const worker = ensureAiWorker();
+    if (!worker) return Promise.reject(new Error("Worker unavailable"));
+    return new Promise((resolve, reject) => {
+      const id = ++aiReqId;
+      aiPending.set(id, { resolve, reject });
+      worker.postMessage({ id, ...payload });
+    });
+  }
+
+  function boardToSharpString(board) {
+    const rows = [];
+    for (let r = 0; r < 8; r += 1) {
+      let rowStr = "";
+      for (let c = 0; c < 8; c += 1) {
+        const p = board[r * 8 + c];
+        if (!p) rowStr += ".";
+        else rowStr += p.color === "g" ? p.type : p.type.toLowerCase();
+      }
+      rows.push(rowStr);
+    }
+    return rows.join("/");
+  }
+
+  function stepDestSquare(fromSq, dirChar) {
+    const { row, col } = Engine.squareToCoords(fromSq);
+    if (dirChar === "n" && row > 0) return Engine.coordsToSquare(row - 1, col);
+    if (dirChar === "s" && row < 7) return Engine.coordsToSquare(row + 1, col);
+    if (dirChar === "e" && col < 7) return Engine.coordsToSquare(row, col + 1);
+    if (dirChar === "w" && col > 0) return Engine.coordsToSquare(row, col - 1);
+    return null;
+  }
+
+  function parseSharpMoveToActions(game, moveStr) {
+    if (!moveStr || typeof moveStr !== "string") return null;
+    const rawTokens = moveStr.trim().split(/\s+/).filter(Boolean);
+    const stepTokens = [];
+    for (const tok of rawTokens) {
+      if (tok === "pass" || tok === "qpss" || tok.endsWith("x")) continue;
+      if (tok.length >= 4) {
+        const fromSq = Engine.parseSquare(tok.slice(1, 3));
+        const toSq = fromSq !== null ? stepDestSquare(fromSq, tok[3]) : null;
+        if (fromSq === null || toSq === null) return null;
+        const color = tok[0] === tok[0].toUpperCase() ? "g" : "s";
+        stepTokens.push({ color, fromSq, toSq });
+      }
+    }
+    if (stepTokens.length === 0) return null;
+
+    // Clone game state minimally to validate each action sequentially via Engine
+    const sim = {
+      board: game.board.map((p) => (p ? { color: p.color, type: p.type } : null)),
+      phase: "playing",
+      turn: game.turn,
+      turnNumber: game.turnNumber,
+      stepsLeft: 4,
+      turnStartBoardKey: game.turnStartBoardKey,
+      turnSteps: [],
+      lastStepPull: null,
+      captured: { g: [], s: [] },
+      status: "playing",
+      winner: null,
+      winReason: null,
+    };
+
+    const actions = [];
+    const aiColor = game.turn;
+
+    for (let i = 0; i < stepTokens.length; i += 1) {
+      const cur = stepTokens[i];
+      let act = null;
+
+      if (cur.color !== aiColor) {
+        // Enemy moved first => push: next token must be friendly piece moving into cur.fromSq
+        const next = stepTokens[i + 1];
+        if (!next || next.color !== aiColor || next.toSq !== cur.fromSq) return null;
+        act = {
+          kind: "push",
+          from: next.fromSq,
+          enemySq: cur.fromSq,
+          enemyTo: cur.toSq,
+        };
+        i += 1;
+      } else {
+        const next = stepTokens[i + 1];
+        if (next && next.color !== aiColor && next.toSq === cur.fromSq) {
+          act = {
+            kind: "pull",
+            from: cur.fromSq,
+            to: cur.toSq,
+            enemySq: next.fromSq,
+          };
+          i += 1;
+        } else {
+          act = {
+            kind: "step",
+            from: cur.fromSq,
+            to: cur.toSq,
+          };
+        }
+      }
+
+      const legal = Engine.getLegalActions(sim);
+      const matched = legal.find((a) => {
+        if (a.kind !== act.kind) return false;
+        if (a.from !== act.from) return false;
+        if (act.kind === "step") return a.to === act.to;
+        if (act.kind === "push") return a.enemySq === act.enemySq && a.enemyTo === act.enemyTo;
+        if (act.kind === "pull") return a.to === act.to && a.enemySq === act.enemySq;
+        return false;
+      });
+      if (!matched) return null;
+      Engine.applyAction(sim, matched);
+      actions.push(matched);
+    }
+
+    if (!Engine.canEndTurn(sim)) return null;
+    return actions;
+  }
+
+  function applySharpPlacements(board, color, placementsStr) {
+    if (!placementsStr || typeof placementsStr !== "string") return false;
+    const tokens = placementsStr.trim().split(/\s+/).filter(Boolean);
+    if (tokens.length !== 16) return false;
+
+    const rows = color === "g" ? [6, 7] : [0, 1];
+    const parsed = [];
+    for (const tok of tokens) {
+      if (tok.length !== 3) return false;
+      const sq = Engine.parseSquare(tok.slice(1, 3));
+      if (sq === null) return false;
+      const r = Math.floor(sq / 8);
+      if (!rows.includes(r)) return false;
+      const pColor = tok[0] === tok[0].toUpperCase() ? "g" : "s";
+      if (pColor !== color) return false;
+      parsed.push({ sq, piece: { color, type: tok[0].toUpperCase() } });
+    }
+
+    for (const r of rows) {
+      for (let c = 0; c < 8; c += 1) {
+        board[r * 8 + c] = null;
+      }
+    }
+    for (const item of parsed) {
+      board[item.sq] = item.piece;
+    }
+    return true;
+  }
+
+  async function scheduleAiSetupIfNeeded() {
     const g = state.game;
     if (state.mode !== "ai" || g.phase !== "setup" || g.setupTurn !== getAiColor()) {
       return;
     }
-    if (state.difficulty === "easy") {
-      Engine.randomizeSetup(g.board, getAiColor());
-    } else {
-      Engine.applyStandardSetup(g.board, getAiColor());
+    const aiColor = getAiColor();
+    const cfg = SHARP_LEVELS[state.difficulty] || SHARP_LEVELS["4"];
+
+    let placed = false;
+    if (Number(state.difficulty) > 1) {
+      aiSearchSeq += 1;
+      const mySeq = aiSearchSeq;
+      state.isAiThinking = true;
+      renderStatusAndSteps();
+      renderControls();
+      try {
+        const res = await callWorker({
+          type: "setup",
+          boardStr: boardToSharpString(g.board),
+          pla: aiColor === "g" ? 1 : 0,
+          mode: cfg.setupMode,
+          seed: (Date.now() ^ (Math.random() * 1e9)) | 0,
+        });
+        if (mySeq !== aiSearchSeq || g.phase !== "setup" || g.setupTurn !== aiColor) return;
+        placed = applySharpPlacements(g.board, aiColor, res && res.placements);
+      } catch {
+        placed = false;
+      }
+      state.isAiThinking = false;
     }
+
+    if (!placed) {
+      if (Number(state.difficulty) <= 2) {
+        Engine.randomizeSetup(g.board, aiColor);
+      } else {
+        Engine.applyStandardSetup(g.board, aiColor);
+      }
+    }
+
     Engine.confirmSetup(g);
     persistActiveGame();
     renderAll();
@@ -739,9 +979,34 @@
     renderStatusAndSteps();
     renderControls();
     clearAiTimers();
+    aiSearchSeq += 1;
+    const mySeq = aiSearchSeq;
+    const levelKey = state.difficulty;
+    const cfg = SHARP_LEVELS[levelKey] || SHARP_LEVELS["4"];
 
-    const thinkId = setTimeout(() => {
-      const actions = Engine.chooseAiTurn(g, state.difficulty);
+    const thinkId = setTimeout(async () => {
+      if (mySeq !== aiSearchSeq) return;
+      let actions = null;
+      try {
+        const res = await callWorker({
+          type: "search",
+          boardStr: boardToSharpString(g.board),
+          pla: g.turn === "g" ? 1 : 0,
+          turnNumber: g.turnNumber,
+          maxDepth: cfg.maxDepth,
+          maxTime: cfg.maxTime,
+          randDelta: cfg.randDelta,
+          seed: (Date.now() ^ (Math.random() * 1e9)) | 0,
+        });
+        if (mySeq !== aiSearchSeq) return;
+        actions = parseSharpMoveToActions(g, res && res.moveStr);
+      } catch {
+        // Fallback to built-in JS engine (e.g. file:// protocol)
+      }
+      if (mySeq !== aiSearchSeq) return;
+      if (!actions || actions.length === 0) {
+        actions = Engine.chooseAiTurn(g, levelKey);
+      }
       if (!actions || actions.length === 0) {
         state.isAiThinking = false;
         renderAll();
@@ -750,12 +1015,14 @@
 
       actions.forEach((act, idx) => {
         const stepId = setTimeout(() => {
+          if (mySeq !== aiSearchSeq) return;
           const rec = Engine.applyAction(g, act);
           playStepSound(rec);
           renderAll();
 
           if (idx === actions.length - 1) {
             const endId = setTimeout(() => {
+              if (mySeq !== aiSearchSeq) return;
               state.isAiThinking = false;
               if (Engine.canEndTurn(g)) {
                 Engine.endTurn(g, true);
@@ -772,7 +1039,7 @@
         }, idx * 240);
         state.aiTimerIds.push(stepId);
       });
-    }, 260);
+    }, 140);
 
     state.aiTimerIds.push(thinkId);
   }
@@ -797,6 +1064,7 @@
     const timeline = Replay.buildReplayTimeline(entry);
     if (!timeline.ok || timeline.frames.length === 0) return false;
 
+    aiSearchSeq += 1;
     clearAiTimers();
     state.isAiThinking = false;
     state.setupSelectedSq = null;
@@ -846,6 +1114,7 @@
 
   function startNewGame() {
     exitReplayMode(false);
+    aiSearchSeq += 1;
     clearAiTimers();
     state.isAiThinking = false;
     state.setupSelectedSq = null;
@@ -887,7 +1156,7 @@
       (saved.game.phase === "playing" || (saved.game.phase === "setup" && saved.game.setupTurn === "s"))
     ) {
       state.mode = saved.mode === "pvp" ? "pvp" : "ai";
-      state.difficulty = ["easy", "medium", "hard"].includes(saved.difficulty) ? saved.difficulty : "medium";
+      state.difficulty = normalizeDifficulty(saved.difficulty);
       state.humanColor = saved.humanColor === "s" ? "s" : "g";
       state.flipped = Boolean(saved.flipped);
       state.startedAt = Number.isFinite(saved.startedAt) ? saved.startedAt : Date.now();
@@ -942,7 +1211,9 @@
   }
 
   bindSegmented("[data-mode]", "mode", "mode", startNewGame);
-  bindSegmented("[data-difficulty]", "difficulty", "difficulty", () => {});
+  bindSegmented("[data-difficulty]", "difficulty", "difficulty", () => {
+    renderControls();
+  });
   bindSegmented("[data-color]", "color", "humanColor", startNewGame);
 
   stdSetupBtn.addEventListener("click", () => {
@@ -1009,6 +1280,7 @@
   resignBtn.addEventListener("click", () => {
     const g = state.game;
     if (g.status !== "playing") return;
+    aiSearchSeq += 1;
     clearAiTimers();
     state.isAiThinking = false;
     state.setupSelectedSq = null;

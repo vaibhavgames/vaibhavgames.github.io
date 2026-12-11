@@ -1,4 +1,4 @@
-const CACHE_NAME = 'vaibhav-games-v7';
+const CACHE_NAME = 'vaibhav-games-v8';
 
 const PRECACHE_URLS = [
   './',
@@ -18,6 +18,7 @@ const PRECACHE_URLS = [
   'arimaa/',
   'arimaa/index.html',
   'arimaa/engine.js',
+  'arimaa/ai-worker.js',
   'arimaa/script.js',
   'arimaa/styles.css',
   'chess/',
@@ -28,6 +29,7 @@ const PRECACHE_URLS = [
   'draughts/',
   'draughts/index.html',
   'draughts/engine.js',
+  'draughts/ai-worker.js',
   'draughts/script.js',
   'draughts/styles.css',
   'tic-tac-toe/',

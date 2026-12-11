@@ -85,55 +85,134 @@ function findImmediateWinningMove(board, mark) {
   return null;
 }
 
-function chooseAiMove(board, aiMark, difficulty) {
+function normalizeDifficulty(difficulty) {
+  const s = String(difficulty ?? "4");
+  if (["1", "2", "3", "4", "5", "6", "7", "8"].includes(s)) return s;
+  if (s === "easy") return "2";
+  if (s === "medium") return "4";
+  if (s === "hard") return "8";
+  return "4";
+}
+
+function evaluateTacticalBoard(board, aiMark, humanMark) {
+  const res = checkWinner(board);
+  if (res) return res.winner === aiMark ? 100 : -100;
+  let score = 0;
+  for (const [a, b, c] of WINNING_LINES) {
+    const line = [board[a], board[b], board[c]];
+    const aiCount = line.filter((x) => x === aiMark).length;
+    const huCount = line.filter((x) => x === humanMark).length;
+    if (aiCount > 0 && huCount === 0) score += aiCount === 2 ? 12 : 2;
+    else if (huCount > 0 && aiCount === 0) score -= huCount === 2 ? 14 : 2;
+  }
+  if (board[4] === aiMark) score += 3;
+  else if (board[4] === humanMark) score -= 3;
+  return score;
+}
+
+function alphaBetaBounded(board, depth, maxDepth, alpha, beta, isMaximizing, aiMark, humanMark) {
+  const result = checkWinner(board);
+  if (result) {
+    return result.winner === aiMark ? 100 - depth : depth - 100;
+  }
+  if (isBoardFull(board)) return 0;
+  if (depth >= maxDepth) {
+    return evaluateTacticalBoard(board, aiMark, humanMark);
+  }
+
+  const moves = getAvailableMoves(board);
+  if (isMaximizing) {
+    let best = -Infinity;
+    for (const move of moves) {
+      board[move] = aiMark;
+      const sc = alphaBetaBounded(board, depth + 1, maxDepth, alpha, beta, false, aiMark, humanMark);
+      board[move] = null;
+      if (sc > best) best = sc;
+      if (best > alpha) alpha = best;
+      if (alpha >= beta) break;
+    }
+    return best;
+  }
+
+  let best = Infinity;
+  for (const move of moves) {
+    board[move] = humanMark;
+    const sc = alphaBetaBounded(board, depth + 1, maxDepth, alpha, beta, true, aiMark, humanMark);
+    board[move] = null;
+    if (sc < best) best = sc;
+    if (best < beta) beta = best;
+    if (alpha >= beta) break;
+  }
+  return best;
+}
+
+function chooseAiMove(board, aiMark, difficulty = "4") {
   const moves = getAvailableMoves(board);
   if (moves.length === 0) {
     return null;
   }
 
+  const level = Number(normalizeDifficulty(difficulty));
   const humanMark = aiMark === "X" ? "O" : "X";
 
-  if (difficulty === "easy") {
+  if (level === 1) {
     return moves[Math.floor(Math.random() * moves.length)];
   }
 
-  if (difficulty === "medium") {
-    const winMove = findImmediateWinningMove(board, aiMark);
-    if (winMove !== null) {
-      return winMove;
-    }
-    const blockMove = findImmediateWinningMove(board, humanMark);
-    if (blockMove !== null && Math.random() < 0.85) {
-      return blockMove;
-    }
-    if (board[4] === null && Math.random() < 0.6) {
-      return 4;
-    }
+  const winMove = findImmediateWinningMove(board, aiMark);
+  if (winMove !== null && (level >= 3 || Math.random() < 0.75)) {
+    return winMove;
+  }
+
+  const blockMove = findImmediateWinningMove(board, humanMark);
+  if (level === 2) {
+    return moves[Math.floor(Math.random() * moves.length)];
+  }
+  if (level === 3) {
+    if (blockMove !== null && Math.random() < 0.55) return blockMove;
+    return moves[Math.floor(Math.random() * moves.length)];
+  }
+  if (level === 4) {
+    if (blockMove !== null && Math.random() < 0.9) return blockMove;
+    if (board[4] === null && Math.random() < 0.65) return 4;
     return moves[Math.floor(Math.random() * moves.length)];
   }
 
-  // Unbeatable (Minimax). Opening shortcut on an empty board saves unnecessary recursion.
-  if (moves.length === 9) {
+  // Opening shortcut on an empty board saves unnecessary recursion.
+  if (moves.length === 9 && level >= 7) {
     const openings = [0, 2, 4, 6, 8];
     return openings[Math.floor(Math.random() * openings.length)];
   }
 
-  let bestScore = -Infinity;
-  let bestMoves = [];
-
-  for (const move of moves) {
+  const maxDepth = level === 5 ? 2 : level === 6 ? 4 : 9;
+  const scored = moves.map((move) => {
     board[move] = aiMark;
-    const score = minimax(board, 0, false, aiMark, humanMark);
+    const score =
+      maxDepth >= 9
+        ? minimax(board, 0, false, aiMark, humanMark)
+        : alphaBetaBounded(board, 1, maxDepth, -Infinity, Infinity, false, aiMark, humanMark);
     board[move] = null;
+    return { move, score };
+  });
 
-    if (score > bestScore) {
-      bestScore = score;
-      bestMoves = [move];
-    } else if (score === bestScore) {
-      bestMoves.push(move);
+  scored.sort((a, b) => b.score - a.score);
+
+  if (level === 5 && scored.length > 1 && Math.random() < 0.25) {
+    const pool = scored.slice(0, Math.min(3, scored.length));
+    return pool[Math.floor(Math.random() * pool.length)].move;
+  }
+  if (level === 6 && scored.length > 1 && Math.random() < 0.12) {
+    return scored[1].move;
+  }
+  if (level === 7 && scored.length > 1 && Math.random() < 0.08) {
+    const nonLosing = scored.filter((s) => s.score >= 0);
+    if (nonLosing.length > 1) {
+      return nonLosing[Math.floor(Math.random() * nonLosing.length)].move;
     }
   }
 
+  const bestScore = scored[0].score;
+  const bestMoves = scored.filter((s) => s.score === bestScore).map((s) => s.move);
   return bestMoves[Math.floor(Math.random() * bestMoves.length)];
 }
 
@@ -147,7 +226,7 @@ if (typeof document !== "undefined") {
     if (Storage) {
       return Storage.getPreferences(GAME_ID);
     }
-    return { mode: "ai", difficulty: "medium", humanSymbol: "X", soundEnabled: true };
+    return { mode: "ai", difficulty: "4", humanSymbol: "X", soundEnabled: true };
   }
 
   const initialPrefs = loadPreferences();
@@ -156,7 +235,7 @@ if (typeof document !== "undefined") {
     board: Array(9).fill(null),
     currentTurn: "X",
     mode: initialPrefs.mode || "ai", // "ai" | "pvp"
-    difficulty: initialPrefs.difficulty || "medium", // "easy" | "medium" | "hard"
+    difficulty: normalizeDifficulty(initialPrefs.difficulty), // "1" .. "8"
     humanSymbol: initialPrefs.humanSymbol || "X",
     isGameOver: false,
     isAiThinking: false,
@@ -187,6 +266,7 @@ if (typeof document !== "undefined") {
   const labelXEl = document.getElementById("label-x");
   const labelOEl = document.getElementById("label-o");
   const difficultyGroup = document.getElementById("difficulty-group");
+  const engineLevelBadge = document.getElementById("engine-level-badge");
   const symbolGroup = document.getElementById("symbol-group");
   const newRoundBtn = document.getElementById("new-round-btn");
   const resignBtn = document.getElementById("resign-btn");
@@ -439,6 +519,10 @@ if (typeof document !== "undefined") {
       labelOEl.textContent = state.humanSymbol === "O" ? "You (O)" : "AI (O)";
       difficultyGroup.classList.remove("hidden");
       symbolGroup.classList.remove("hidden");
+      if (engineLevelBadge) {
+        engineLevelBadge.textContent =
+          state.difficulty === "8" ? "Minimax • Unbeatable" : `Minimax • Lvl ${state.difficulty}`;
+      }
     } else {
       labelXEl.textContent = "Player X";
       labelOEl.textContent = "Player O";
@@ -755,7 +839,7 @@ if (typeof document !== "undefined") {
       state.board = saved.board.slice();
       state.currentTurn = saved.currentTurn === "O" ? "O" : "X";
       state.mode = saved.mode === "pvp" ? "pvp" : "ai";
-      state.difficulty = ["easy", "medium", "hard"].includes(saved.difficulty) ? saved.difficulty : "medium";
+      state.difficulty = normalizeDifficulty(saved.difficulty);
       state.humanSymbol = saved.humanSymbol === "O" ? "O" : "X";
       state.isGameOver = Boolean(saved.isGameOver);
       state.moves = saved.moves.slice();

@@ -63,11 +63,23 @@
     return { cls: "draw", text: "Draw" };
   }
 
+  function formatDifficultyLabel(diff, gameId = null) {
+    const s = String(diff || "4");
+    if (/^[1-8]$/.test(s)) {
+      if (s === "8" && gameId === "tic-tac-toe") return "Level 8 (Unbeatable)";
+      return `Level ${s}`;
+    }
+    if (s === "hard" && gameId === "tic-tac-toe") return "Unbeatable";
+    return capitalize(s);
+  }
+
   function modeBadgeText(entry) {
     const parts = [];
     if (entry.variant) parts.push(capitalize(entry.variant));
     if (entry.mode === "ai") {
-      parts.push(`vs AI (${capitalize(entry.difficulty || "medium")})`);
+      const d = String(entry.difficulty || "4");
+      const dLabel = /^[1-8]$/.test(d) ? `Lvl ${d}` : capitalize(d);
+      parts.push(`vs AI (${dLabel})`);
     } else {
       parts.push("2 Players");
     }
@@ -353,10 +365,16 @@
       const avgMoves = stats.gamesPlayed > 0 ? Math.round((stats.totalMoves / stats.gamesPlayed) * 10) / 10 : 0;
       const winRate = formatWinRate(stats.wins, stats.losses);
 
-      const diffRows = ["easy", "medium", "hard"]
+      const diffKeys = ["1", "2", "3", "4", "5", "6", "7", "8"];
+      for (const legacyDiff of ["easy", "medium", "hard"]) {
+        if (stats.byDifficulty[legacyDiff] && stats.byDifficulty[legacyDiff].played > 0) {
+          diffKeys.push(legacyDiff);
+        }
+      }
+      const diffRows = diffKeys
         .map((diff) => {
           const b = stats.byDifficulty[diff] || { played: 0, wins: 0, losses: 0, draws: 0 };
-          const label = diff === "hard" && gameId === "tic-tac-toe" ? "Unbeatable" : capitalize(diff);
+          const label = formatDifficultyLabel(diff, gameId);
           return `
             <div class="breakdown-row">
               <span class="breakdown-name">${escapeHtml(label)}</span>

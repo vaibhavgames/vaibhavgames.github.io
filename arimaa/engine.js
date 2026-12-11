@@ -740,11 +740,21 @@
     return minScore;
   }
 
-  function chooseAiTurn(game, difficulty = "medium") {
+  function normalizeDifficulty(difficulty) {
+    const s = String(difficulty ?? "4");
+    if (["1", "2", "3", "4", "5", "6", "7", "8"].includes(s)) return s;
+    if (s === "easy") return "2";
+    if (s === "medium") return "4";
+    if (s === "hard") return "7";
+    return "4";
+  }
+
+  function chooseAiTurn(game, difficulty = "4") {
     const aiColor = game.turn;
     const startKey = game.turnStartBoardKey;
-    const beamWidth = difficulty === "hard" ? 20 : difficulty === "medium" ? 10 : 5;
-    const maxSteps = difficulty === "easy" ? 2 : 4;
+    const level = Number(normalizeDifficulty(difficulty));
+    const beamWidth = level <= 2 ? 4 : level <= 4 ? 8 : level <= 6 ? 14 : 22;
+    const maxSteps = level === 1 ? 2 : level === 2 ? 3 : 4;
 
     const seenStates = new Set();
     let frontier = [{ board: cloneBoard(game.board), actions: [], stepsUsed: 0, score: -Infinity }];
@@ -790,17 +800,17 @@
 
     completedTurns.sort((a, b) => b.score - a.score);
 
-    if (difficulty === "easy") {
-      const poolSize = Math.min(completedTurns.length, Math.max(3, Math.ceil(completedTurns.length * 0.4)));
+    if (level <= 2) {
+      const poolSize = Math.min(completedTurns.length, Math.max(3, Math.ceil(completedTurns.length * (level === 1 ? 0.55 : 0.3))));
       return completedTurns[Math.floor(Math.random() * poolSize)].actions;
     }
 
-    if (difficulty === "hard") {
+    if (level >= 6) {
       // Immediate winning turn shortcut
       if (completedTurns[0].score >= 90000) {
         return completedTurns[0].actions;
       }
-      const candidates = completedTurns.slice(0, 6);
+      const candidates = completedTurns.slice(0, level >= 7 ? 6 : 4);
       let best = candidates[0];
       let bestVal = -Infinity;
       for (const cand of candidates) {

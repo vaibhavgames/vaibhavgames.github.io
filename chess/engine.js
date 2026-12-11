@@ -885,22 +885,78 @@
     return best;
   }
 
-  function chooseAiMove(game, difficulty = "medium") {
+  function normalizeDifficulty(difficulty) {
+    const s = String(difficulty ?? "4");
+    if (["1", "2", "3", "4", "5", "6", "7", "8"].includes(s)) return s;
+    if (s === "easy") return "2";
+    if (s === "medium") return "4";
+    if (s === "hard") return "7";
+    return "4";
+  }
+
+  function gameToFen(game) {
+    const rows = [];
+    for (let r = 0; r < 8; r += 1) {
+      let empty = 0;
+      let rowStr = "";
+      for (let c = 0; c < 8; c += 1) {
+        const p = game.board[coordsToSquare(r, c)];
+        if (!p) {
+          empty += 1;
+        } else {
+          if (empty > 0) {
+            rowStr += String(empty);
+            empty = 0;
+          }
+          rowStr += p.color === "w" ? p.type : p.type.toLowerCase();
+        }
+      }
+      if (empty > 0) rowStr += String(empty);
+      rows.push(rowStr);
+    }
+
+    let castling = "";
+    if (game.castling.wK) castling += "K";
+    if (game.castling.wQ) castling += "Q";
+    if (game.castling.bK) castling += "k";
+    if (game.castling.bQ) castling += "q";
+    if (!castling) castling = "-";
+
+    const ep = game.enPassant !== null ? squareName(game.enPassant) : "-";
+    return `${rows.join("/")} ${game.turn} ${castling} ${ep} ${game.halfmoveClock} ${game.fullmoveNumber}`;
+  }
+
+  function uciToMove(game, uciStr) {
+    if (!uciStr || typeof uciStr !== "string" || uciStr.length < 4) return null;
+    const from = parseSquare(uciStr.slice(0, 2));
+    const to = parseSquare(uciStr.slice(2, 4));
+    if (from === null || to === null) return null;
+    const promo = uciStr.length >= 5 ? uciStr[4].toUpperCase() : null;
+    const legal = getLegalMoves(game, from);
+    return (
+      legal.find(
+        (m) => m.to === to && (promo ? m.promotion === promo : !m.promotion)
+      ) || null
+    );
+  }
+
+  function chooseAiMove(game, difficulty = "4") {
     const legal = getLegalMoves(game);
     if (legal.length === 0) return null;
 
-    if (difficulty === "easy") {
-      // Mix of random moves and obvious captures so Easy feels natural yet forgiving.
+    const level = Number(normalizeDifficulty(difficulty));
+
+    if (level <= 2) {
       const captures = legal.filter((m) => m.captured);
-      if (captures.length > 0 && Math.random() < 0.35) {
+      if (captures.length > 0 && Math.random() < (level === 1 ? 0.2 : 0.45)) {
         return captures[Math.floor(Math.random() * captures.length)];
       }
       return legal[Math.floor(Math.random() * legal.length)];
     }
 
     const aiColor = game.turn;
-    const depth = difficulty === "hard" ? 3 : 2;
-    const useQuiescence = difficulty === "hard";
+    const depth = level <= 3 ? 1 : level <= 5 ? 2 : 3;
+    const useQuiescence = level >= 5;
 
     const ordered = orderMoves(legal);
     let bestScore = -Infinity;
@@ -939,6 +995,8 @@
     resignGame,
     chooseAiMove,
     evaluateBoard,
+    gameToFen,
+    uciToMove,
   };
 
   if (typeof module !== "undefined" && module.exports) {

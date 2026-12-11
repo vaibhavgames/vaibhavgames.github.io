@@ -14,11 +14,21 @@
 
   const GAME_IDS = Object.keys(GAME_META);
 
+  const DIFFICULTY_LEVELS = ["1", "2", "3", "4", "5", "6", "7", "8"];
+  const LEGACY_DIFFICULTY_MAP = { easy: "2", medium: "4", hard: "7" };
+
+  function normalizeDifficulty(value, fallback = "4") {
+    const s = String(value ?? "");
+    if (DIFFICULTY_LEVELS.includes(s)) return s;
+    if (LEGACY_DIFFICULTY_MAP[s]) return LEGACY_DIFFICULTY_MAP[s];
+    return fallback;
+  }
+
   const DEFAULT_PREFERENCES = {
-    arimaa: { mode: "ai", difficulty: "medium", humanColor: "g", soundEnabled: true },
-    chess: { mode: "ai", difficulty: "medium", humanColor: "w", soundEnabled: true },
-    draughts: { variant: "english", mode: "ai", difficulty: "medium", humanColor: "b", soundEnabled: true },
-    "tic-tac-toe": { mode: "ai", difficulty: "medium", humanSymbol: "X", soundEnabled: true },
+    arimaa: { mode: "ai", difficulty: "4", humanColor: "g", soundEnabled: true },
+    chess: { mode: "ai", difficulty: "4", humanColor: "w", soundEnabled: true },
+    draughts: { variant: "english", mode: "ai", difficulty: "4", humanColor: "b", soundEnabled: true },
+    "tic-tac-toe": { mode: "ai", difficulty: "4", humanSymbol: "X", soundEnabled: true },
   };
 
   let memoryFallback = null;
@@ -52,9 +62,14 @@
         pvp: { played: 0, p1Wins: 0, p2Wins: 0, draws: 0 },
       },
       byDifficulty: {
-        easy: createEmptyModeBucket(),
-        medium: createEmptyModeBucket(),
-        hard: createEmptyModeBucket(),
+        "1": createEmptyModeBucket(),
+        "2": createEmptyModeBucket(),
+        "3": createEmptyModeBucket(),
+        "4": createEmptyModeBucket(),
+        "5": createEmptyModeBucket(),
+        "6": createEmptyModeBucket(),
+        "7": createEmptyModeBucket(),
+        "8": createEmptyModeBucket(),
       },
       byVariant: {},
     };
@@ -135,8 +150,14 @@
     }
 
     if (rawStats.byDifficulty && typeof rawStats.byDifficulty === "object") {
-      for (const diff of ["easy", "medium", "hard"]) {
+      for (const diff of DIFFICULTY_LEVELS) {
         mergeBucket(fresh.byDifficulty[diff], rawStats.byDifficulty[diff]);
+      }
+      for (const legacyDiff of ["easy", "medium", "hard"]) {
+        const src = rawStats.byDifficulty[legacyDiff];
+        if (src && typeof src === "object" && Number(src.played) > 0) {
+          fresh.byDifficulty[legacyDiff] = mergeBucket(createEmptyModeBucket(), src);
+        }
       }
     }
 
@@ -269,7 +290,9 @@
   function getPreferences(gameId) {
     if (!GAME_META[gameId]) return {};
     const store = loadStore();
-    return { ...DEFAULT_PREFERENCES[gameId], ...store.preferences[gameId] };
+    const merged = { ...DEFAULT_PREFERENCES[gameId], ...store.preferences[gameId] };
+    merged.difficulty = normalizeDifficulty(merged.difficulty, "4");
+    return merged;
   }
 
   function savePreferences(gameId, prefs) {
@@ -384,8 +407,8 @@
     const durationMs = Math.max(0, Number.isFinite(record.durationMs) ? record.durationMs : now - startedAt);
     const moveCount = Math.max(0, Number.isFinite(record.moveCount) ? record.moveCount : (Array.isArray(record.moves) ? record.moves.length : 0));
     const mode = record.mode === "pvp" ? "pvp" : "ai";
-    const difficulty = mode === "ai" && ["easy", "medium", "hard"].includes(record.difficulty)
-      ? record.difficulty
+    const difficulty = mode === "ai"
+      ? normalizeDifficulty(record.difficulty, "4")
       : null;
 
     stats.gamesPlayed += 1;
@@ -568,6 +591,8 @@
     MAX_HISTORY_PER_GAME,
     GAME_META,
     GAME_IDS,
+    DIFFICULTY_LEVELS,
+    normalizeDifficulty,
     getPreferences,
     savePreferences,
     getActiveGame,

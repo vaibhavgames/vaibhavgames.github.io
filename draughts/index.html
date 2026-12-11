@@ -99,12 +99,20 @@
             </div>
           </div>
 
-          <div class="control-group" id="difficulty-group">
-            <span class="control-label">Difficulty</span>
-            <div class="segmented" role="group" aria-label="AI difficulty">
-              <button type="button" class="seg-btn" data-difficulty="easy" aria-pressed="false">Easy</button>
-              <button type="button" class="seg-btn active" data-difficulty="medium" aria-pressed="true">Medium</button>
-              <button type="button" class="seg-btn" data-difficulty="hard" aria-pressed="false">Hard</button>
+          <div class="control-group control-group-levels" id="difficulty-group">
+            <div class="control-label-row">
+              <span class="control-label">AI Level</span>
+              <span class="engine-level-badge" id="engine-level-badge">Marcher NNUE • Lvl 4</span>
+            </div>
+            <div class="segmented segmented-levels" role="group" aria-label="AI difficulty level 1 to 8">
+              <button type="button" class="seg-btn" data-difficulty="1" aria-pressed="false" title="Level 1 — Novice">1</button>
+              <button type="button" class="seg-btn" data-difficulty="2" aria-pressed="false" title="Level 2 — Beginner">2</button>
+              <button type="button" class="seg-btn" data-difficulty="3" aria-pressed="false" title="Level 3 — Casual">3</button>
+              <button type="button" class="seg-btn active" data-difficulty="4" aria-pressed="true" title="Level 4 — Club">4</button>
+              <button type="button" class="seg-btn" data-difficulty="5" aria-pressed="false" title="Level 5 — Intermediate">5</button>
+              <button type="button" class="seg-btn" data-difficulty="6" aria-pressed="false" title="Level 6 — Strong">6</button>
+              <button type="button" class="seg-btn" data-difficulty="7" aria-pressed="false" title="Level 7 — Master">7</button>
+              <button type="button" class="seg-btn" data-difficulty="8" aria-pressed="false" title="Level 8 — Grandmaster (Max)">8</button>
             </div>
           </div>
 

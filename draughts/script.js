@@ -7,9 +7,21 @@
   const Replay = window.VaibhavReplay || null;
   const GAME_ID = "draughts";
 
+  function normalizeDifficulty(val) {
+    if (Storage && typeof Storage.normalizeDifficulty === "function") {
+      return Storage.normalizeDifficulty(val, "4");
+    }
+    const s = String(val ?? "4");
+    if (["1", "2", "3", "4", "5", "6", "7", "8"].includes(s)) return s;
+    if (s === "easy") return "2";
+    if (s === "medium") return "4";
+    if (s === "hard") return "7";
+    return "4";
+  }
+
   const initialPrefs = Storage
     ? Storage.getPreferences(GAME_ID)
-    : { variant: "english", mode: "ai", difficulty: "medium", humanColor: "b", soundEnabled: true };
+    : { variant: "english", mode: "ai", difficulty: "4", humanColor: "b", soundEnabled: true };
   const initialVariant = initialPrefs.variant === "international" ? "international" : "english";
 
   function pieceSvg(color, isKing) {
@@ -39,7 +51,7 @@
     variant: initialVariant,
     game: Engine.createGame(initialVariant),
     mode: initialPrefs.mode === "pvp" ? "pvp" : "ai", // "ai" | "pvp"
-    difficulty: ["easy", "medium", "hard"].includes(initialPrefs.difficulty) ? initialPrefs.difficulty : "medium",
+    difficulty: normalizeDifficulty(initialPrefs.difficulty),
     humanColor: initialPrefs.humanColor === "w" || initialPrefs.humanColor === "b"
       ? initialPrefs.humanColor
       : Engine.getVariantConfig(initialVariant).firstTurn,
@@ -71,6 +83,7 @@
   const topCapturedEl = document.getElementById("top-captured");
   const bottomCapturedEl = document.getElementById("bottom-captured");
   const difficultyGroup = document.getElementById("difficulty-group");
+  const engineLevelBadge = document.getElementById("engine-level-badge");
   const colorGroup = document.getElementById("color-group");
   const colorBtn1 = document.getElementById("color-btn-1");
   const colorBtn2 = document.getElementById("color-btn-2");
@@ -668,6 +681,11 @@
     if (state.mode === "ai") {
       difficultyGroup.classList.remove("hidden");
       colorGroup.classList.remove("hidden");
+      if (engineLevelBadge) {
+        const engName = state.variant === "international" ? "Scan 3.1" : "Marcher NNUE";
+        engineLevelBadge.textContent =
+          state.difficulty === "8" ? `${engName} • Max` : `${engName} • Lvl ${state.difficulty}`;
+      }
     } else {
       difficultyGroup.classList.add("hidden");
       colorGroup.classList.add("hidden");
@@ -765,6 +783,234 @@
     }
   }
 
+  const MARCHER_LEVELS = {
+    "1": { depth: 1, time: 0.05 },
+    "2": { depth: 2, time: 0.08 },
+    "3": { depth: 3, time: 0.14 },
+    "4": { depth: 5, time: 0.22 },
+    "5": { depth: 7, time: 0.35 },
+    "6": { depth: 9, time: 0.55 },
+    "7": { depth: 12, time: 0.90 },
+    "8": { depth: 50, time: 1.50 },
+  };
+
+  const SCAN_LEVELS = {
+    "1": { depth: 1, time: 0.05 },
+    "2": { depth: 2, time: 0.08 },
+    "3": { depth: 4, time: 0.14 },
+    "4": { depth: 6, time: 0.22 },
+    "5": { depth: 8, time: 0.35 },
+    "6": { depth: 10, time: 0.55 },
+    "7": { depth: 13, time: 0.90 },
+    "8": { depth: 0, time: 1.40 },
+  };
+
+  let aiWorker = null;
+  let aiWorkerFailed = false;
+  let aiReqId = 0;
+  const aiPending = new Map();
+  let aiSearchSeq = 0;
+
+  function ensureAiWorker() {
+    if (aiWorkerFailed || typeof Worker === "undefined") {
+      return null;
+    }
+    if (aiWorker) return aiWorker;
+    try {
+      aiWorker = new Worker("ai-worker.js");
+      aiWorker.onmessage = (e) => {
+        const m = e.data;
+        if (!m || !m.id) return;
+        const p = aiPending.get(m.id);
+        if (!p) return;
+        aiPending.delete(m.id);
+        if (m.type === "error") p.reject(new Error(m.message || "Worker error"));
+        else p.resolve(m);
+      };
+      aiWorker.onerror = (err) => {
+        aiWorkerFailed = true;
+        for (const p of aiPending.values()) p.reject(err);
+        aiPending.clear();
+      };
+      return aiWorker;
+    } catch {
+      aiWorkerFailed = true;
+      return null;
+    }
+  }
+
+  function callWorker(payload) {
+    const worker = ensureAiWorker();
+    if (!worker) return Promise.reject(new Error("Worker unavailable"));
+    return new Promise((resolve, reject) => {
+      const id = ++aiReqId;
+      aiPending.set(id, { resolve, reject });
+      worker.postMessage({ id, ...payload });
+    });
+  }
+
+  function boardToMarcherBitboards(board) {
+    let p1 = 0n, p2 = 0n, p1k = 0n, p2k = 0n;
+    for (let sq = 0; sq < 64; sq += 1) {
+      const cell = board[sq];
+      if (!cell) continue;
+      const bit = 1n << BigInt(sq);
+      if (cell.color === "b") {
+        if (cell.king) p1k |= bit;
+        else p1 |= bit;
+      } else {
+        if (cell.king) p2k |= bit;
+        else p2 |= bit;
+      }
+    }
+    return {
+      p1: p1.toString(),
+      p2: p2.toString(),
+      p1k: p1k.toString(),
+      p2k: p2k.toString(),
+    };
+  }
+
+  function canEnglishJumpFrom(board, sq, color) {
+    const p = board[sq];
+    if (!p) return false;
+    const row = Math.floor(sq / 8);
+    const col = sq % 8;
+    const dirs = p.king
+      ? [[-1, -1], [-1, 1], [1, -1], [1, 1]]
+      : color === "b"
+        ? [[-1, -1], [-1, 1]]
+        : [[1, -1], [1, 1]];
+    for (const [dr, dc] of dirs) {
+      const mr = row + dr, mc = col + dc;
+      const lr = row + 2 * dr, lc = col + 2 * dc;
+      if (lr < 0 || lr > 7 || lc < 0 || lc > 7) continue;
+      const mid = board[mr * 8 + mc];
+      if (mid && mid.color !== color && board[lr * 8 + lc] === null) return true;
+    }
+    return false;
+  }
+
+  async function queryMarcherMove(game, levelKey, seq) {
+    const cfg = MARCHER_LEVELS[levelKey] || MARCHER_LEVELS["4"];
+    const simBoard = game.board.map((p) => (p ? { ...p } : null));
+    const player = game.turn === "b" ? 1 : 2;
+    const promoRow = game.turn === "b" ? 0 : 7;
+    const path = [];
+    let forced = -1;
+
+    for (let step = 0; step < 16; step += 1) {
+      const bbs = boardToMarcherBitboards(simBoard);
+      const res = await callWorker({
+        type: "search_marcher",
+        ...bbs,
+        player,
+        time: cfg.time,
+        depth: cfg.depth,
+        forced,
+      });
+      if (seq !== aiSearchSeq) return null;
+      const from = res.from;
+      const to = res.to;
+      if (from < 0 || from >= 64 || to < 0 || to >= 64 || !simBoard[from]) return null;
+      if (path.length === 0) path.push(from);
+      path.push(to);
+
+      const fr = Math.floor(from / 8), fc = from % 8;
+      const tr = Math.floor(to / 8), tc = to % 8;
+      const jumped = Math.abs(tr - fr) === 2;
+      const piece = simBoard[from];
+      const wasKing = piece.king;
+      simBoard[from] = null;
+      if (jumped) {
+        const mr = (fr + tr) >> 1;
+        const mc = (fc + tc) >> 1;
+        simBoard[mr * 8 + mc] = null;
+      }
+      const promoted = !wasKing && tr === promoRow;
+      simBoard[to] = { color: piece.color, king: wasKing || promoted };
+
+      if (jumped && !promoted && canEnglishJumpFrom(simBoard, to, game.turn)) {
+        forced = to;
+      } else {
+        break;
+      }
+    }
+
+    const legal = Engine.getLegalMoves(game);
+    return (
+      legal.find(
+        (m) => m.path.length === path.length && m.path.every((sq, idx) => sq === path[idx])
+      ) ||
+      legal.find((m) => m.from === path[0] && m.to === path[path.length - 1]) ||
+      null
+    );
+  }
+
+  function gameToScanHubPos(game) {
+    let out = game.turn === "w" ? "W" : "B";
+    for (let sq = 0; sq < 100; sq += 1) {
+      const r = Math.floor(sq / 10);
+      const c = sq % 10;
+      if ((r + c) % 2 !== 1) continue;
+      const p = game.board[sq];
+      if (!p) out += "e";
+      else if (p.color === "w") out += p.king ? "W" : "w";
+      else out += p.king ? "B" : "b";
+    }
+    return out;
+  }
+
+  async function queryScanMove(game, levelKey, seq) {
+    const cfg = SCAN_LEVELS[levelKey] || SCAN_LEVELS["4"];
+    const hubPos = gameToScanHubPos(game);
+    const res = await callWorker({
+      type: "search_scan",
+      hubPos,
+      depth: cfg.depth,
+      time: cfg.time,
+    });
+    if (seq !== aiSearchSeq || !res || !res.hubMove) return null;
+
+    const legal = Engine.getLegalMoves(game);
+    const str = res.hubMove;
+    if (str.includes("-")) {
+      const [fromNum, toNum] = str.split("-").map(Number);
+      return (
+        legal.find(
+          (m) =>
+            m.captures.length === 0 &&
+            Engine.squareNumber(m.from) === fromNum &&
+            Engine.squareNumber(m.to) === toNum
+        ) || null
+      );
+    }
+    if (str.includes("x")) {
+      const parts = str.split("x").map(Number);
+      const fromNum = parts[0];
+      const toNum = parts[1];
+      const capNums = parts.slice(2).sort((a, b) => a - b);
+      const matches = legal.filter(
+        (m) =>
+          m.captures.length === capNums.length &&
+          Engine.squareNumber(m.from) === fromNum &&
+          Engine.squareNumber(m.to) === toNum
+      );
+      if (matches.length === 1) return matches[0];
+      const exactCap = matches.find((m) => {
+        const mCaps = m.captures.map(Engine.squareNumber).sort((a, b) => a - b);
+        return mCaps.every((n, i) => n === capNums[i]);
+      });
+      return exactCap || matches[0] || null;
+    }
+    return null;
+  }
+
+  function cancelPendingAi() {
+    aiSearchSeq += 1;
+    clearTimeout(state.aiTimerId);
+  }
+
   function scheduleAiIfNeeded() {
     if (
       state.mode !== "ai" ||
@@ -781,16 +1027,38 @@
     renderRuleHint();
     renderControls();
 
-    clearTimeout(state.aiTimerId);
-    state.aiTimerId = setTimeout(() => {
+    cancelPendingAi();
+    const mySeq = aiSearchSeq;
+    const levelKey = state.difficulty;
+
+    state.aiTimerId = setTimeout(async () => {
+      if (mySeq !== aiSearchSeq) return;
+      let move = null;
+      const legal = Engine.getLegalMoves(state.game);
+      if (legal.length === 1) {
+        move = legal[0];
+      } else {
+        try {
+          if (state.game.variant === "international") {
+            move = await queryScanMove(state.game, levelKey, mySeq);
+          } else {
+            move = await queryMarcherMove(state.game, levelKey, mySeq);
+          }
+        } catch {
+          // Fallback to built-in JS engine (e.g. file:// protocol)
+        }
+      }
+      if (mySeq !== aiSearchSeq) return;
+      if (!move) {
+        move = Engine.chooseAiMove(state.game, levelKey);
+      }
       state.isAiThinking = false;
-      const move = Engine.chooseAiMove(state.game, state.difficulty);
       if (move) {
         executeMove(move);
       } else {
         renderAll();
       }
-    }, 240);
+    }, 120);
   }
 
   function exitReplayMode(restoreSaved = true) {
@@ -813,7 +1081,7 @@
     const timeline = Replay.buildReplayTimeline(entry);
     if (!timeline.ok || timeline.frames.length === 0) return false;
 
-    clearTimeout(state.aiTimerId);
+    cancelPendingAi();
     state.isAiThinking = false;
     clearSelection();
     if (state.replay && state.replay.player) {
@@ -866,7 +1134,7 @@
 
   function startNewGame() {
     exitReplayMode(false);
-    clearTimeout(state.aiTimerId);
+    cancelPendingAi();
     state.isAiThinking = false;
     clearSelection();
     state.game = Engine.createGame(state.variant);
@@ -904,7 +1172,7 @@
     ) {
       state.variant = saved.variant === "international" ? "international" : "english";
       state.mode = saved.mode === "pvp" ? "pvp" : "ai";
-      state.difficulty = ["easy", "medium", "hard"].includes(saved.difficulty) ? saved.difficulty : "medium";
+      state.difficulty = normalizeDifficulty(saved.difficulty);
       state.humanColor = saved.humanColor === "w" || saved.humanColor === "b"
         ? saved.humanColor
         : Engine.getVariantConfig(state.variant).firstTurn;
@@ -975,6 +1243,7 @@
   });
   bindSegmented("[data-mode]", "mode", "mode", startNewGame);
   bindSegmented("[data-difficulty]", "difficulty", "difficulty", () => {
+    renderControls();
     if (state.game.history.length === 0) {
       scheduleAiIfNeeded();
     }
@@ -997,7 +1266,7 @@
 
   resignBtn.addEventListener("click", () => {
     if (state.game.status !== "playing") return;
-    clearTimeout(state.aiTimerId);
+    cancelPendingAi();
     state.isAiThinking = false;
     clearSelection();
 
