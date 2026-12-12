@@ -12,6 +12,7 @@
       return { destroy: () => {} };
     }
 
+    const pieceSelector = options.pieceSelector || ".piece.movable, .piece-token.movable";
     const canDrag = typeof options.canDrag === "function" ? options.canDrag : () => true;
     const onDragStart = typeof options.onDragStart === "function" ? options.onDragStart : () => {};
     const onDrop = typeof options.onDrop === "function" ? options.onDrop : () => false;
@@ -40,8 +41,16 @@
     function createGhost(pieceEl, squareEl, x, y) {
       const rect = squareEl.getBoundingClientRect();
       const ghost = document.createElement("div");
-      ghost.className = "board-drag-ghost";
-      const size = Math.max(28, Math.round(Math.min(rect.width, rect.height) * 0.86));
+      const isToken = pieceEl.classList.contains("piece-token");
+      if (isToken) {
+        const colorCls = pieceEl.classList.contains("gold") ? "gold" : "silver";
+        const frozenCls = pieceEl.classList.contains("frozen") ? " frozen" : "";
+        ghost.className = `board-drag-ghost piece-token ${colorCls}${frozenCls}`;
+      } else {
+        ghost.className = "board-drag-ghost";
+      }
+      const scale = isToken ? 0.8 : 0.86;
+      const size = Math.max(28, Math.round(Math.min(rect.width, rect.height) * scale));
       ghost.style.width = `${size}px`;
       ghost.style.height = `${size}px`;
       ghost.style.left = `${x}px`;
@@ -62,7 +71,7 @@
       if (active) return;
       if (e.pointerType === "mouse" && e.button !== 0) return;
 
-      const pieceEl = e.target && e.target.closest ? e.target.closest(".piece.movable") : null;
+      const pieceEl = e.target && e.target.closest ? e.target.closest(pieceSelector) : null;
       if (!pieceEl || !boardEl.contains(pieceEl)) return;
 
       const squareEl = pieceEl.closest("[data-square]");

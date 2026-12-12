@@ -39,7 +39,7 @@
       max-width: 980px;
       display: flex;
       flex-direction: column;
-      gap: 28px;
+      gap: 20px;
     }
 
     .hero {
@@ -47,40 +47,40 @@
       display: flex;
       flex-direction: column;
       align-items: center;
-      gap: 10px;
+      gap: 8px;
     }
 
     .hero-badge {
-      font-size: 0.76rem;
+      font-size: 0.74rem;
       font-weight: 700;
       letter-spacing: 0.1em;
       text-transform: uppercase;
       color: var(--accent);
       background: rgba(56, 189, 248, 0.12);
       border: 1px solid rgba(56, 189, 248, 0.28);
-      padding: 5px 12px;
+      padding: 4px 11px;
       border-radius: 999px;
     }
 
     .hero h1 {
       margin: 0;
-      font-size: clamp(2rem, 5vw, 2.9rem);
+      font-size: clamp(1.9rem, 4.4vw, 2.65rem);
       font-weight: 800;
       letter-spacing: -0.03em;
     }
 
     .hero p {
       margin: 0;
-      max-width: 520px;
+      max-width: 600px;
       color: var(--text-muted);
-      font-size: 1rem;
-      line-height: 1.55;
+      font-size: 0.98rem;
+      line-height: 1.5;
     }
 
     .games-grid {
       display: grid;
       grid-template-columns: 1fr;
-      gap: 18px;
+      gap: 16px;
     }
 
     @media (min-width: 640px) {
@@ -93,10 +93,10 @@
       background: rgba(30, 41, 59, 0.85);
       border: 1px solid var(--border);
       border-radius: 20px;
-      padding: 24px;
+      padding: 20px;
       display: flex;
       flex-direction: column;
-      gap: 14px;
+      gap: 12px;
       box-shadow: 0 20px 50px rgba(2, 6, 23, 0.45);
       transition: transform var(--transition), border-color var(--transition), box-shadow var(--transition);
     }
@@ -107,20 +107,33 @@
       box-shadow: 0 24px 60px rgba(2, 6, 23, 0.65);
     }
 
+    .game-card-top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
     .game-icon {
-      width: 56px;
-      height: 56px;
-      border-radius: 16px;
-      background: rgba(15, 23, 42, 0.7);
+      width: 48px;
+      height: 48px;
+      border-radius: 14px;
+      background: rgba(15, 23, 42, 0.72);
       border: 1px solid var(--border);
       display: grid;
       place-items: center;
-      font-size: 1.8rem;
+      flex-shrink: 0;
+    }
+
+    .game-icon svg {
+      width: 28px;
+      height: 28px;
+      display: block;
     }
 
     .game-card h2 {
       margin: 0;
-      font-size: 1.35rem;
+      font-size: 1.3rem;
       font-weight: 800;
       letter-spacing: -0.02em;
     }
@@ -128,8 +141,8 @@
     .game-card p {
       margin: 0;
       color: var(--text-muted);
-      font-size: 0.94rem;
-      line-height: 1.5;
+      font-size: 0.92rem;
+      line-height: 1.48;
       flex: 1;
     }
 
@@ -177,7 +190,15 @@
 
       <div class="games-grid">
         <article class="game-card">
-          <div class="game-icon" aria-hidden="true">🐘</div>
+          <div class="game-card-top">
+            <div class="game-icon" aria-hidden="true">
+              <svg viewBox="0 0 32 32" fill="none">
+                <path d="M8 9c-3 0-5 3-5 6.5S5 21 7.5 21c1 0 1.5-.5 1.5-1.5V12c0-1.5-.2-3-1-3zm16 0c-.8 0-1 1.5-1 3v7.5c0 1 .5 1.5 1.5 1.5C27 21 29 19 29 15.5S27 9 24 9z" fill="#f59e0b"/>
+                <path d="M10 10c0-3 2.5-5 6-5s6 2 6 5v7c0 2.5-1.5 4.5-3.5 5.2v4.3c0 1.6-1.2 2.5-2.5 2.5-1.5 0-2.5-1-2.5-2.5 0-.8.5-1.2 1.1-1.2s.9.4.9.9c0 .4.2.7.5.7s.5-.3.5-.8v-3.9C11.5 21.5 10 19.5 10 17v-7z" fill="#fde68a" stroke="#f59e0b" stroke-width="1.2"/>
+              </svg>
+            </div>
+            <div class="card-saved-meta hidden" id="card-stats-arimaa"></div>
+          </div>
           <h2>Arimaa</h2>
           <p>4-step tactical strategy on an 8×8 trap board. Push, pull, freeze opponents, and challenge the world-champion <code>bot_sharp</code> AI across 8 levels.</p>
           <div class="game-tags">
@@ -185,12 +206,20 @@
             <span class="tag">2 Players</span>
             <span class="tag">Push &amp; Pull</span>
           </div>
-          <div class="card-saved-meta hidden" id="card-stats-arimaa"></div>
           <a class="btn btn-primary" id="card-cta-arimaa" href="arimaa/">Play Arimaa</a>
         </article>
 
         <article class="game-card">
-          <div class="game-icon" aria-hidden="true">♞</div>
+          <div class="game-card-top">
+            <div class="game-icon" aria-hidden="true">
+              <svg viewBox="0 0 45 45" fill="none">
+                <path d="M22 10c10.5 1 16.5 8 16 29H15c0-9 10-6.5 8-21" fill="#f8fafc" stroke="#38bdf8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+                <path d="M24 18c.38 2.91-5.55 7.37-8 9-3 2-2.82 4.34-5 4-1.042-.94 1.41-3.04 0-3-1 0 .19 1.23-1 2-1 0-4.003 1-4-4 0-2 6-12 6-12s1.89-1.9 2-3.5c-.73-.994-.5-2-.5-3 1-1 3 2.5 3 2.5h2s.78-1.992 2.5-3c1 0 1 3 1 3" fill="#e2e8f0" stroke="#38bdf8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+                <circle cx="15" cy="15.5" r="1.2" fill="#0f172a"/>
+              </svg>
+            </div>
+            <div class="card-saved-meta hidden" id="card-stats-chess"></div>
+          </div>
           <h2>Chess</h2>
           <p>Full standard chess with legal move hints, castling, en passant, pawn promotion, move history, undo, and Stockfish 19 AI (Levels 1–8).</p>
           <div class="game-tags">
@@ -198,12 +227,21 @@
             <span class="tag">2 Players</span>
             <span class="tag">Full Rules</span>
           </div>
-          <div class="card-saved-meta hidden" id="card-stats-chess"></div>
           <a class="btn btn-primary" id="card-cta-chess" href="chess/">Play Chess</a>
         </article>
 
         <article class="game-card">
-          <div class="game-icon" aria-hidden="true">⛀</div>
+          <div class="game-card-top">
+            <div class="game-icon" aria-hidden="true">
+              <svg viewBox="0 0 45 45" fill="none">
+                <circle cx="22.5" cy="22.5" r="16.5" fill="#e2e8f0" stroke="#94a3b8" stroke-width="2"/>
+                <circle cx="22.5" cy="22.5" r="12" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.4"/>
+                <path d="M13.5 27.5h18l1.8-9-5.2 3.8L22.5 14l-5.6 8.3-5.2-3.8 1.8 9z" fill="#fbbf24" stroke="#78350f" stroke-width="1.4" stroke-linejoin="round"/>
+                <rect x="13.5" y="28.5" width="18" height="2.6" rx="1.2" fill="#f59e0b" stroke="#78350f" stroke-width="1.1"/>
+              </svg>
+            </div>
+            <div class="card-saved-meta hidden" id="card-stats-draughts"></div>
+          </div>
           <h2>Draughts</h2>
           <p>English (8×8) and International (10×10) draughts powered by Marcher NNUE and Scan 3.1 WebAssembly engines across Levels 1–8.</p>
           <div class="game-tags">
@@ -211,12 +249,19 @@
             <span class="tag">Marcher &amp; Scan 3.1 (Lvl 1–8)</span>
             <span class="tag">2 Players</span>
           </div>
-          <div class="card-saved-meta hidden" id="card-stats-draughts"></div>
           <a class="btn btn-primary" id="card-cta-draughts" href="draughts/">Play Draughts</a>
         </article>
 
         <article class="game-card">
-          <div class="game-icon" aria-hidden="true">✕◯</div>
+          <div class="game-card-top">
+            <div class="game-icon" aria-hidden="true">
+              <svg viewBox="0 0 32 32" fill="none">
+                <path d="M5 10l9 9M14 10l-9 9" stroke="#38bdf8" stroke-width="3.2" stroke-linecap="round"/>
+                <circle cx="23" cy="14.5" r="5" stroke="#fb7185" stroke-width="3.2"/>
+              </svg>
+            </div>
+            <div class="card-saved-meta hidden" id="card-stats-tic-tac-toe"></div>
+          </div>
           <h2>Tic-Tac-Toe</h2>
           <p>Fast, responsive 3×3 strategy with 8-level Minimax AI (up to Unbeatable optimal play), scoreboard tracking, and sound effects.</p>
           <div class="game-tags">
@@ -224,7 +269,6 @@
             <span class="tag">2 Players</span>
             <span class="tag">Scoreboard</span>
           </div>
-          <div class="card-saved-meta hidden" id="card-stats-tic-tac-toe"></div>
           <a class="btn btn-primary" id="card-cta-tic-tac-toe" href="tic-tac-toe/">Play Tic-Tac-Toe</a>
         </article>
       </div>

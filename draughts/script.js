@@ -5,6 +5,7 @@
   const Storage = window.VaibhavStorage || null;
   const HistoryUI = window.VaibhavHistoryUI || null;
   const Replay = window.VaibhavReplay || null;
+  const BoardNav = window.VaibhavBoardNav || null;
   const BoardDrag = window.VaibhavBoardDrag || null;
   const GAME_ID = "draughts";
 
@@ -547,9 +548,14 @@
       }
     }
 
+    const focusedSq = BoardNav ? BoardNav.captureBoardFocus(boardEl) : null;
     boardEl.innerHTML = "";
 
     for (let visualRow = 0; visualRow < size; visualRow += 1) {
+      const rowEl = document.createElement("div");
+      rowEl.className = "board-row";
+      rowEl.setAttribute("role", "row");
+
       for (let visualCol = 0; visualCol < size; visualCol += 1) {
         const row = state.flipped ? size - 1 - visualRow : visualRow;
         const col = state.flipped ? size - 1 - visualCol : visualCol;
@@ -568,6 +574,7 @@
         const btn = document.createElement("button");
         btn.type = "button";
         btn.className = `square ${dark ? "dark" : "light"}`;
+        btn.setAttribute("role", "gridcell");
         btn.dataset.square = String(sq);
 
         const numLabel = dark ? `Square ${Engine.squareNumber(sq)}` : "Light square";
@@ -613,8 +620,14 @@
         }
 
         btn.addEventListener("click", () => onSquareClick(sq));
-        boardEl.appendChild(btn);
+        rowEl.appendChild(btn);
       }
+
+      boardEl.appendChild(rowEl);
+    }
+
+    if (BoardNav && focusedSq !== null) {
+      BoardNav.restoreBoardFocus(boardEl, focusedSq);
     }
   }
 
@@ -667,12 +680,13 @@
       colorGroup.classList.add("hidden");
     }
 
+    const minUndo = state.mode === "ai" && state.humanColor !== state.game.config.firstTurn ? 2 : 1;
     const canUndo =
       !state.isAiThinking &&
       state.game.endReason !== "resignation" &&
-      (state.jumpState !== null || state.game.history.length > 0);
+      (state.jumpState !== null || state.game.history.length >= minUndo);
     undoBtn.disabled = !canUndo;
-    resignBtn.disabled = state.game.status !== "playing";
+    resignBtn.disabled = state.game.status !== "playing" || state.game.history.length === 0;
   }
 
   function renderAll() {
@@ -685,6 +699,7 @@
   }
 
   function executeMove(move) {
+    if (resignConfirm) resignConfirm.reset();
     clearSelection();
     const entry = Engine.makeMove(state.game, move, true);
     playSoundForMove(entry);
@@ -1067,6 +1082,7 @@
     const timeline = Replay.buildReplayTimeline(entry);
     if (!timeline.ok || timeline.frames.length === 0) return false;
 
+    if (resignConfirm) resignConfirm.reset();
     cancelPendingAi();
     state.isAiThinking = false;
     clearSelection();
@@ -1120,6 +1136,7 @@
 
   function startNewGame() {
     exitReplayMode(false);
+    if (resignConfirm) resignConfirm.reset();
     cancelPendingAi();
     state.isAiThinking = false;
     clearSelection();
@@ -1188,7 +1205,9 @@
       return;
     }
 
-    if (state.game.history.length === 0) return;
+    const minUndo = state.mode === "ai" && state.humanColor !== state.game.config.firstTurn ? 2 : 1;
+    if (state.game.history.length < minUndo) return;
+    if (resignConfirm) resignConfirm.reset();
     clearSelection();
 
     if (state.mode === "ai") {
@@ -1250,8 +1269,8 @@
     renderAll();
   });
 
-  resignBtn.addEventListener("click", () => {
-    if (state.game.status !== "playing") return;
+  function performResign() {
+    if (state.game.status !== "playing" || state.game.history.length === 0) return;
     cancelPendingAi();
     state.isAiThinking = false;
     clearSelection();
@@ -1264,7 +1283,18 @@
       persistActiveGame();
       renderAll();
     }
-  });
+  }
+
+  const resignConfirm = HistoryUI && typeof HistoryUI.createConfirmAction === "function"
+    ? HistoryUI.createConfirmAction(resignBtn, {
+        defaultLabel: "Resign",
+        confirmLabel: "Confirm Resign?",
+        onConfirm: performResign,
+      })
+    : null;
+  if (!resignConfirm) {
+    resignBtn.addEventListener("click", performResign);
+  }
 
   newGameBtn.addEventListener("click", startNewGame);
 
@@ -1273,6 +1303,20 @@
     savePreferences();
     syncSoundButton();
   });
+
+  if (BoardNav) {
+    BoardNav.attachBoardKeyboardNav(boardEl, {
+      getSize: () => (state.replay && state.replay.frame && state.replay.frame.board ? state.replay.frame.board.size : state.game.config.size),
+      onEscape: () => {
+        if (state.jumpState) {
+          cancelJumpOrUndo();
+        } else if (state.selectedSq !== null) {
+          clearSelection();
+          renderBoard();
+        }
+      },
+    });
+  }
 
   if (BoardDrag) {
     BoardDrag.attachBoardPointerDrag(boardEl, {

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'vaibhav-games-v9';
+const CACHE_NAME = 'vaibhav-games-v10';
 
 const PRECACHE_URLS = [
   './',
@@ -7,6 +7,7 @@ const PRECACHE_URLS = [
   'site.css',
   'pwa.js',
   'board-drag.js',
+  'board-nav.js',
   'storage.js',
   'replay.js',
   'history-ui.js',
@@ -80,6 +81,32 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
 
+  const accept = request.headers.get('accept') || '';
+  const isNavigation = request.mode === 'navigate' || accept.includes('text/html');
+
+  if (isNavigation) {
+    event.respondWith(
+      caches.open(CACHE_NAME).then(async (cache) => {
+        try {
+          const networkResponse = await fetch(request);
+          if (networkResponse && networkResponse.ok && networkResponse.type === 'basic' && !networkResponse.redirected) {
+            cache.put(request, networkResponse.clone());
+          }
+          return networkResponse;
+        } catch {
+          const cached = await cache.match(request);
+          if (cached) return cached;
+
+          const fallback = await cache.match('./');
+          if (fallback) return fallback;
+
+          return Response.error();
+        }
+      })
+    );
+    return;
+  }
+
   event.respondWith(
     caches.open(CACHE_NAME).then(async (cache) => {
       const cached = await cache.match(request);
@@ -101,11 +128,6 @@ self.addEventListener('fetch', (event) => {
       const networkResponse = await networkPromise;
       if (networkResponse) {
         return networkResponse;
-      }
-
-      if (request.mode === 'navigate') {
-        const fallback = await cache.match('./');
-        if (fallback) return fallback;
       }
 
       return Response.error();

@@ -851,6 +851,8 @@
     const secondSide = isIntl ? "b" : "w";
     const aiName = isIntl ? "Scan 3.1" : "Marcher NNUE";
     const players = resolvePlayerNames(e, "w", "b", aiName);
+    const whiteName = e.mode === "pvp" ? (firstSide === "w" ? "Player 1" : "Player 2") : players.first;
+    const blackName = e.mode === "pvp" ? (firstSide === "b" ? "Player 1" : "Player 2") : players.second;
     const result = resolveResultToken(e, firstSide, secondSide);
     const gameType = isIntl ? "20" : "21";
     const variantLabel = isIntl ? "International 10x10" : "English 8x8";
@@ -858,14 +860,57 @@
       `[Event "Vaibhav Games Draughts (${variantLabel})"]`,
       `[Site "https://vaibhavgames.github.io/draughts/"]`,
       `[Date "${formatTagDate(e.endedAt || e.startedAt)}"]`,
-      `[White "${players.first}"]`,
-      `[Black "${players.second}"]`,
+      `[White "${whiteName}"]`,
+      `[Black "${blackName}"]`,
       `[GameType "${gameType}"]`,
       `[Result "${result}"]`,
     ];
     const movetext = formatNumberedMoves(moves, (m) => String(m || "").replace(/×/g, "x"));
     const body = movetext ? `${movetext} ${result}` : result;
     return `${headers.join("\n")}\n\n${body}`;
+  }
+
+  function formatArimaaSetupTokens(boardChars, color) {
+    if (!Array.isArray(boardChars) || boardChars.length !== 64) return "";
+    const files = "abcdefgh";
+    const isGold = color === "g";
+    const tokens = [];
+    for (let sq = 0; sq < 64; sq += 1) {
+      const ch = boardChars[sq];
+      if (!ch) continue;
+      const pieceIsGold = ch === ch.toUpperCase();
+      if (pieceIsGold !== isGold) continue;
+      const row = Math.floor(sq / 8);
+      const col = sq % 8;
+      tokens.push(`${ch}${files[col]}${8 - row}`);
+    }
+    return tokens.join(" ");
+  }
+
+  function formatArimaaNotation(entry) {
+    const e = entry || {};
+    const moves = Array.isArray(e.moves) ? e.moves : [];
+    const players = resolvePlayerNames(e, "g", "s", "bot_sharp");
+    const result = resolveResultToken(e, "g", "s");
+    const headers = [
+      `[Event "Vaibhav Games Arimaa"]`,
+      `[Site "https://vaibhavgames.github.io/arimaa/"]`,
+      `[Date "${formatTagDate(e.endedAt || e.startedAt)}"]`,
+      `[Gold "${players.first}"]`,
+      `[Silver "${players.second}"]`,
+      `[Result "${result}"]`,
+    ];
+    if (e.endReason) {
+      headers.push(`[Termination "${e.endReason}"]`);
+    }
+    const goldSetup = formatArimaaSetupTokens(e.initialBoard, "g");
+    const silverSetup = formatArimaaSetupTokens(e.initialBoard, "s");
+    if (goldSetup) headers.push(`[GoldSetup "${goldSetup}"]`);
+    if (silverSetup) headers.push(`[SilverSetup "${silverSetup}"]`);
+
+    const bodyLines = moves.slice();
+    if (result !== "*") bodyLines.push(result);
+    return `${headers.join("\n")}\n\n${bodyLines.join("\n")}`;
   }
 
   const api = {
@@ -875,6 +920,7 @@
     formatReadoutText,
     formatChessPgn,
     formatDraughtsPdn,
+    formatArimaaNotation,
   };
 
   if (typeof module !== "undefined" && module.exports) {

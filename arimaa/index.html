@@ -108,7 +108,7 @@
         </div>
 
         <section class="setup-panel" id="setup-panel" aria-label="Setup controls">
-          <p class="setup-hint">Click any two of your pieces to swap positions, or choose a preset.</p>
+          <p class="setup-hint">Click or drag any two of your pieces to swap positions, or choose a preset.</p>
           <div class="setup-actions">
             <button type="button" id="std-setup-btn" class="btn btn-secondary btn-sm">Standard</button>
             <button type="button" id="rand-setup-btn" class="btn btn-secondary btn-sm">Randomize</button>
@@ -159,7 +159,10 @@
         <section class="history-card" aria-label="Turn history">
           <div class="history-header">
             <span>Turn Log</span>
-            <span class="history-count" id="turn-count">0 turns</span>
+            <div class="history-header-right">
+              <button type="button" id="copy-log-btn" class="btn btn-secondary btn-xs" title="Copy Arimaa game log">Log</button>
+              <span class="history-count" id="turn-count">0 turns</span>
+            </div>
           </div>
           <ol class="move-list" id="move-list"></ol>
         </section>
@@ -203,6 +206,8 @@
   <script src="../storage.js"></script>
   <script src="../replay.js"></script>
   <script src="../history-ui.js"></script>
+  <script src="../board-nav.js"></script>
+  <script src="../board-drag.js"></script>
   <script src="engine.js"></script>
   <script src="script.js"></script>
 </body>

@@ -1,7 +1,7 @@
 (function (root) {
   "use strict";
 
-  const FALLBACK_CACHE = "vaibhav-games-v9";
+  const FALLBACK_CACHE = "vaibhav-games-v10";
   const ENGINE_URLS = [
     "arimaa/engines/sharp.js",
     "arimaa/engines/sharp.wasm",

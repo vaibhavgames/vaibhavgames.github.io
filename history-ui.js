@@ -226,6 +226,43 @@
     return `<ol class="detail-moves-ol">${rows.join("")}</ol>`;
   }
 
+  function createConfirmAction(btn, options = {}) {
+    if (!btn) return { reset: () => {}, isArmed: () => false };
+    const defaultLabel = options.defaultLabel || btn.textContent.trim();
+    const confirmLabel = options.confirmLabel || `Confirm ${defaultLabel}?`;
+    const timeoutMs = Number.isFinite(options.timeoutMs) ? options.timeoutMs : 4000;
+    let armed = false;
+    let timerId = null;
+
+    function reset() {
+      armed = false;
+      clearTimeout(timerId);
+      timerId = null;
+      btn.textContent = defaultLabel;
+      btn.classList.remove("confirm-armed");
+      btn.removeAttribute("aria-label");
+    }
+
+    btn.addEventListener("click", () => {
+      if (btn.disabled) return;
+      if (!armed) {
+        armed = true;
+        btn.textContent = confirmLabel;
+        btn.classList.add("confirm-armed");
+        btn.setAttribute("aria-label", `${confirmLabel} Click again to confirm`);
+        clearTimeout(timerId);
+        timerId = setTimeout(reset, timeoutMs);
+        return;
+      }
+      reset();
+      if (typeof options.onConfirm === "function") {
+        options.onConfirm();
+      }
+    });
+
+    return { reset, isArmed: () => armed };
+  }
+
   async function copyText(text) {
     if (navigator.clipboard && navigator.clipboard.writeText) {
       await navigator.clipboard.writeText(text);
@@ -501,7 +538,7 @@
           </div>
           <div class="stat-tile">
             <span class="stat-value">${stats.currentStreak} / ${stats.bestStreak}</span>
-            <span class="stat-label">Win Streak (Now / Best)</span>
+            <span class="stat-label">Streak (Now / Best)</span>
           </div>
           <div class="stat-tile">
             <span class="stat-value">${avgMoves}</span>
@@ -571,7 +608,9 @@
             }`
           : entry.game === "draughts" && Replay
             ? `<button type="button" class="btn btn-secondary btn-sm" id="vh-copy-pdn-btn">Copy PDN</button>`
-            : "";
+            : entry.game === "arimaa" && Replay && typeof Replay.formatArimaaNotation === "function"
+              ? `<button type="button" class="btn btn-secondary btn-sm" id="vh-copy-arimaa-btn">Copy Log</button>`
+              : "";
 
       bodyEl.innerHTML = `
         <div class="game-detail-card">
@@ -723,6 +762,13 @@
       if (copyPdnBtn && Replay) {
         copyPdnBtn.addEventListener("click", () => {
           copyTextWithFeedback(copyPdnBtn, () => Replay.formatDraughtsPdn(entry), "Copy PDN");
+        });
+      }
+
+      const copyArimaaBtn = document.getElementById("vh-copy-arimaa-btn");
+      if (copyArimaaBtn && Replay && typeof Replay.formatArimaaNotation === "function") {
+        copyArimaaBtn.addEventListener("click", () => {
+          copyTextWithFeedback(copyArimaaBtn, () => Replay.formatArimaaNotation(entry), "Copy Log");
         });
       }
 
@@ -973,14 +1019,17 @@
               <span class="stat-label">Total Play Time</span>
             </div>
           </div>
-          <div class="hub-recent-header">
-            <h3>Recent Completed Games</h3>
+          <div class="hub-breakdowns-block">
+            <span class="hub-breakdowns-label">Per-Game Stats &amp; Replays</span>
             <div class="hub-per-game-btns">
               ${Storage.GAME_IDS.map((id) => {
                 const m = Storage.GAME_META[id];
-                return `<button type="button" class="btn btn-secondary btn-sm" data-open-game="${id}">${m.icon} ${m.name}</button>`;
+                return `<button type="button" class="btn btn-secondary btn-sm" data-open-game="${id}" aria-label="View ${escapeHtml(m.name)} stats and saved games">${m.icon} ${m.name}</button>`;
               }).join("")}
             </div>
+          </div>
+          <div class="hub-recent-header">
+            <h3>Recent Completed Games</h3>
           </div>
           <div class="saved-games-list hub-recent-list">${recentHtml}</div>
         </div>
@@ -1084,5 +1133,6 @@
     formatDate,
     formatMovesText,
     copyTextWithFeedback,
+    createConfirmAction,
   };
 })(typeof window !== "undefined" ? window : globalThis);

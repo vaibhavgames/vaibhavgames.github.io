@@ -5,6 +5,8 @@
   const Storage = window.VaibhavStorage || null;
   const HistoryUI = window.VaibhavHistoryUI || null;
   const Replay = window.VaibhavReplay || null;
+  const BoardNav = window.VaibhavBoardNav || null;
+  const BoardDrag = window.VaibhavBoardDrag || null;
   const GAME_ID = "arimaa";
 
   function normalizeDifficulty(val) {
@@ -95,6 +97,7 @@
   const endTurnBtn = document.getElementById("end-turn-btn");
   const moveListEl = document.getElementById("move-list");
   const turnCountEl = document.getElementById("turn-count");
+  const copyLogBtn = document.getElementById("copy-log-btn");
   const topNameEl = document.getElementById("top-name");
   const bottomNameEl = document.getElementById("bottom-name");
   const topSwatchEl = document.getElementById("top-swatch");
@@ -453,22 +456,14 @@
     }
   }
 
-  function renderBoard() {
-    const r = state.replay;
+  function computeArimaaHighlights() {
     const g = state.game;
-    const board = r && r.frame && r.frame.fullBoard ? r.frame.fullBoard : g.board;
-    const isPlayingPhase = r ? true : g.phase === "playing";
-    const hiSet = new Set(r && r.frame ? r.frame.highlightSquares : []);
-    const humanReady = canHumanInteract();
-
-    renderBoardCoords();
-
     const stepTargets = new Set();
     const pushableEnemies = new Set();
     const pushTargets = new Set();
     const pullableEnemies = new Set();
 
-    if (humanReady && g.phase === "playing") {
+    if (canHumanInteract() && g.phase === "playing") {
       if (state.pushSourceSq !== null && state.pushEnemySq !== null) {
         const actions = Engine.getLegalActions(g, state.pushSourceSq);
         for (const a of actions) {
@@ -493,9 +488,64 @@
       }
     }
 
+    return { stepTargets, pushableEnemies, pushTargets, pullableEnemies };
+  }
+
+  function updateTargetHighlights() {
+    const { stepTargets, pushableEnemies, pushTargets, pullableEnemies } = computeArimaaHighlights();
+    boardEl.querySelectorAll(".square").forEach((btn) => {
+      const sq = Number(btn.dataset.square);
+      btn.classList.remove(
+        "selected",
+        "push-source",
+        "legal-step",
+        "legal-push-target",
+        "pushable-enemy",
+        "pullable-enemy"
+      );
+      if (sq === state.setupSelectedSq || sq === state.selectedSq) {
+        btn.classList.add("selected");
+      }
+      if (sq === state.pushSourceSq || sq === state.pushEnemySq) {
+        btn.classList.add("push-source");
+      }
+      if (stepTargets.has(sq)) {
+        btn.classList.add("legal-step");
+      }
+      if (pushTargets.has(sq)) {
+        btn.classList.add("legal-push-target");
+      }
+      if (pushableEnemies.has(sq)) {
+        btn.classList.add("pushable-enemy");
+      }
+      if (pullableEnemies.has(sq)) {
+        btn.classList.add("pullable-enemy");
+      }
+    });
+  }
+
+  function renderBoard() {
+    const r = state.replay;
+    const g = state.game;
+    const board = r && r.frame && r.frame.fullBoard ? r.frame.fullBoard : g.board;
+    const isPlayingPhase = r ? true : g.phase === "playing";
+    const hiSet = new Set(r && r.frame ? r.frame.highlightSquares : []);
+    const humanReady = canHumanInteract();
+
+    renderBoardCoords();
+
+    const { stepTargets, pushableEnemies, pushTargets, pullableEnemies } = r
+      ? { stepTargets: new Set(), pushableEnemies: new Set(), pushTargets: new Set(), pullableEnemies: new Set() }
+      : computeArimaaHighlights();
+
+    const focusedSq = BoardNav ? BoardNav.captureBoardFocus(boardEl) : null;
     boardEl.innerHTML = "";
 
     for (let visualRow = 0; visualRow < 8; visualRow += 1) {
+      const rowEl = document.createElement("div");
+      rowEl.className = "board-row";
+      rowEl.setAttribute("role", "row");
+
       for (let visualCol = 0; visualCol < 8; visualCol += 1) {
         const row = state.flipped ? 7 - visualRow : visualRow;
         const col = state.flipped ? 7 - visualCol : visualCol;
@@ -507,6 +557,7 @@
         const btn = document.createElement("button");
         btn.type = "button";
         btn.className = `square ${isDark ? "dark" : "light"}${trap ? " trap" : ""}`;
+        btn.setAttribute("role", "gridcell");
         btn.dataset.square = String(sq);
 
         const sqLabel = Engine.squareName(sq);
@@ -579,8 +630,14 @@
         }
 
         btn.addEventListener("click", () => onSquareClick(sq));
-        boardEl.appendChild(btn);
+        rowEl.appendChild(btn);
       }
+
+      boardEl.appendChild(rowEl);
+    }
+
+    if (BoardNav && focusedSq !== null) {
+      BoardNav.restoreBoardFocus(boardEl, focusedSq);
     }
   }
 
@@ -612,13 +669,17 @@
     }
 
     const g = state.game;
+    const minUndoTurns = state.mode === "ai" && state.humanColor === "s" ? 2 : 1;
     endTurnBtn.disabled = state.isAiThinking || !Engine.canEndTurn(g);
     undoStepBtn.disabled =
       state.isAiThinking ||
       g.phase !== "playing" ||
       g.status !== "playing" ||
-      (g.turnSteps.length === 0 && g.turnHistory.length === 0);
-    resignBtn.disabled = g.status !== "playing";
+      (g.turnSteps.length === 0 && g.turnHistory.length < minUndoTurns);
+    resignBtn.disabled =
+      g.status !== "playing" ||
+      g.phase !== "playing" ||
+      (g.turnHistory.length === 0 && g.turnSteps.length === 0);
   }
 
   function renderAll() {
@@ -631,6 +692,7 @@
 
   function completeEndTurn() {
     if (!Engine.canEndTurn(state.game)) return;
+    if (resignConfirm) resignConfirm.reset();
     clearSelection();
     Engine.endTurn(state.game, true);
     if (state.game.status === "win") {
@@ -643,6 +705,7 @@
   }
 
   function executeHumanAction(action) {
+    if (resignConfirm) resignConfirm.reset();
     clearSelection();
     const record = Engine.applyAction(state.game, action);
     if (!record) return;
@@ -1095,6 +1158,7 @@
     const timeline = Replay.buildReplayTimeline(entry);
     if (!timeline.ok || timeline.frames.length === 0) return false;
 
+    if (resignConfirm) resignConfirm.reset();
     aiSearchSeq += 1;
     clearAiTimers();
     state.isAiThinking = false;
@@ -1145,6 +1209,7 @@
 
   function startNewGame() {
     exitReplayMode(false);
+    if (resignConfirm) resignConfirm.reset();
     aiSearchSeq += 1;
     clearAiTimers();
     state.isAiThinking = false;
@@ -1279,11 +1344,16 @@
     if (state.isAiThinking || state.game.phase !== "playing" || state.game.status !== "playing") {
       return;
     }
-    clearSelection();
     const g = state.game;
+    const minUndoTurns = state.mode === "ai" && state.humanColor === "s" ? 2 : 1;
+    if (g.turnSteps.length === 0 && g.turnHistory.length < minUndoTurns) {
+      return;
+    }
+    if (resignConfirm) resignConfirm.reset();
+    clearSelection();
     if (g.turnSteps.length > 0) {
       Engine.undoStep(g);
-    } else if (g.turnHistory.length > 0) {
+    } else if (g.turnHistory.length >= minUndoTurns) {
       if (state.mode === "ai") {
         Engine.undoFullTurn(g);
         if (g.turn !== state.humanColor && g.turnHistory.length > 0) {
@@ -1295,6 +1365,7 @@
     }
     persistActiveGame();
     renderAll();
+    scheduleAiTurnIfNeeded();
   });
 
   endTurnBtn.addEventListener("click", () => {
@@ -1308,17 +1379,18 @@
     renderAll();
   });
 
-  resignBtn.addEventListener("click", () => {
+  function performResign() {
     const g = state.game;
-    if (g.status !== "playing") return;
+    if (g.status !== "playing" || g.phase !== "playing" || (g.turnHistory.length === 0 && g.turnSteps.length === 0)) {
+      return;
+    }
     aiSearchSeq += 1;
     clearAiTimers();
     state.isAiThinking = false;
     state.setupSelectedSq = null;
     clearSelection();
 
-    const activeSide = g.phase === "setup" ? g.setupTurn : g.turn;
-    const loser = state.mode === "ai" ? state.humanColor : activeSide;
+    const loser = state.mode === "ai" ? state.humanColor : g.turn;
     if (Engine.resignGame(g, loser)) {
       playTone(349.23, 0.14, "sine", 0);
       playTone(293.66, 0.2, "sine", 0.12);
@@ -1326,7 +1398,18 @@
       persistActiveGame();
       renderAll();
     }
-  });
+  }
+
+  const resignConfirm = HistoryUI && typeof HistoryUI.createConfirmAction === "function"
+    ? HistoryUI.createConfirmAction(resignBtn, {
+        defaultLabel: "Resign",
+        confirmLabel: "Confirm Resign?",
+        onConfirm: performResign,
+      })
+    : null;
+  if (!resignConfirm) {
+    resignBtn.addEventListener("click", performResign);
+  }
 
   newGameBtn.addEventListener("click", startNewGame);
 
@@ -1335,6 +1418,158 @@
     savePreferences();
     syncSoundButton();
   });
+
+  if (BoardNav) {
+    BoardNav.attachBoardKeyboardNav(boardEl, {
+      getSize: () => 8,
+      onEscape: () => {
+        if (state.setupSelectedSq !== null || state.selectedSq !== null || state.pushSourceSq !== null) {
+          state.setupSelectedSq = null;
+          clearSelection();
+          renderAll();
+        }
+      },
+    });
+  }
+
+  if (BoardDrag) {
+    BoardDrag.attachBoardPointerDrag(boardEl, {
+      pieceSelector: ".piece-token",
+      canDrag: (sq) => {
+        if (!canHumanInteract()) return false;
+        const g = state.game;
+        const p = g.board[sq];
+        if (!p) return false;
+        if (g.phase === "setup") {
+          return p.color === g.setupTurn;
+        }
+        if (g.lastStepPull && g.stepsLeft >= 1) {
+          const canPull = Engine.getLegalActions(g, sq).some((a) => a.kind === "finish_pull");
+          if (canPull) return true;
+        }
+        if (state.pushSourceSq !== null && state.pushEnemySq !== null) {
+          return sq === state.pushEnemySq;
+        }
+        return p.color === g.turn && !Engine.isFrozen(g.board, sq);
+      },
+      onDragStart: (sq) => {
+        const g = state.game;
+        if (g.phase === "setup") {
+          state.setupSelectedSq = sq;
+          updateTargetHighlights();
+          return;
+        }
+        if (state.pushSourceSq !== null && sq === state.pushEnemySq) {
+          updateTargetHighlights();
+          return;
+        }
+        const p = g.board[sq];
+        if (p && p.color === g.turn && !Engine.isFrozen(g.board, sq)) {
+          state.selectedSq = sq;
+          state.pushSourceSq = null;
+          state.pushEnemySq = null;
+          updateTargetHighlights();
+        }
+      },
+      onDrop: (fromSq, toSq) => {
+        if (!canHumanInteract()) return false;
+        const g = state.game;
+        if (g.phase === "setup") {
+          const target = g.board[toSq];
+          if (!target || target.color !== g.setupTurn) {
+            state.setupSelectedSq = null;
+            renderBoard();
+            return false;
+          }
+          Engine.swapSetupPieces(g, fromSq, toSq);
+          state.setupSelectedSq = null;
+          playTone(460, 0.05, "sine");
+          renderBoard();
+          return true;
+        }
+
+        if (g.lastStepPull && g.stepsLeft >= 1 && toSq === g.lastStepPull.fromSq) {
+          const pullAct = Engine.getLegalActions(g, fromSq).find((a) => a.kind === "finish_pull");
+          if (pullAct) {
+            executeHumanAction(pullAct);
+            return true;
+          }
+        }
+
+        if (state.pushSourceSq !== null && fromSq === state.pushEnemySq) {
+          const pushAct = Engine.getLegalActions(g, state.pushSourceSq).find(
+            (a) => a.kind === "push" && a.enemySq === state.pushEnemySq && a.enemyTo === toSq
+          );
+          if (pushAct) {
+            executeHumanAction(pushAct);
+            return true;
+          }
+        }
+
+        const actions = Engine.getLegalActions(g, fromSq);
+        const stepAct = actions.find((a) => a.kind === "step" && a.to === toSq);
+        if (stepAct) {
+          executeHumanAction(stepAct);
+          return true;
+        }
+
+        const hasPushOnEnemy = actions.some((a) => a.kind === "push" && a.enemySq === toSq);
+        if (hasPushOnEnemy) {
+          state.pushSourceSq = fromSq;
+          state.pushEnemySq = toSq;
+          state.selectedSq = null;
+          renderAll();
+          return true;
+        }
+
+        clearSelection();
+        renderAll();
+        return false;
+      },
+      onDragCancel: () => {
+        state.setupSelectedSq = null;
+        if (state.pushSourceSq === null) {
+          clearSelection();
+        }
+        renderAll();
+      },
+    });
+  }
+
+  if (copyLogBtn && HistoryUI && Replay && typeof Replay.formatArimaaNotation === "function") {
+    copyLogBtn.addEventListener("click", () => {
+      HistoryUI.copyTextWithFeedback(
+        copyLogBtn,
+        () => {
+          if (state.replay && state.replay.entry) {
+            return Replay.formatArimaaNotation(state.replay.entry);
+          }
+          const g = state.game;
+          const moves = g.turnHistory.map((item) => `${item.turnNumber}${item.mover}: ${item.notation}`);
+          if (g.turnSteps && g.turnSteps.length > 0) {
+            const partial = g.turnSteps.flatMap((s) => s.notations).join(" ");
+            if (partial) moves.push(`${g.turnNumber}${g.turn} (partial): ${partial}`);
+          }
+          const initBoardRaw =
+            (g.turnHistory[0] && g.turnHistory[0].startSnap && g.turnHistory[0].startSnap.board) ||
+            (g.turnSteps[0] && g.turnSteps[0].snapshot && g.turnSteps[0].snapshot.board) ||
+            g.board;
+          return Replay.formatArimaaNotation({
+            mode: state.mode,
+            difficulty: state.difficulty,
+            humanSide: state.humanColor,
+            winnerSide: g.winner || null,
+            endReason: g.status === "win" ? (g.winReason || "win") : "playing",
+            moves,
+            initialBoard: initBoardRaw.map((p) => (p ? (p.color === "g" ? p.type : p.type.toLowerCase()) : null)),
+            startedAt: state.startedAt,
+            endedAt: Date.now(),
+          });
+        },
+        "Log"
+      );
+    });
+  }
 
   if (statsBtn && HistoryUI) {
     statsBtn.addEventListener("click", () => {

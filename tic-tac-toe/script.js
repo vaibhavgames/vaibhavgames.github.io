@@ -592,7 +592,7 @@ if (typeof document !== "undefined") {
       );
     });
 
-    resignBtn.disabled = Boolean(r) || state.isGameOver;
+    resignBtn.disabled = Boolean(r) || state.isGameOver || state.moves.length === 0;
   }
 
   function finishRound(winResult) {
@@ -643,6 +643,7 @@ if (typeof document !== "undefined") {
       return;
     }
 
+    if (resignConfirm) resignConfirm.reset();
     const mark = state.currentTurn;
     state.board[index] = mark;
     state.moves.push({
@@ -698,7 +699,7 @@ if (typeof document !== "undefined") {
   }
 
   function resignRound() {
-    if (state.isGameOver) {
+    if (state.isGameOver || state.moves.length === 0) {
       return;
     }
 
@@ -750,6 +751,7 @@ if (typeof document !== "undefined") {
     const timeline = Replay.buildReplayTimeline(entry);
     if (!timeline.ok || timeline.frames.length === 0) return false;
 
+    if (resignConfirm) resignConfirm.reset();
     clearTimeout(state.aiTimerId);
     state.isAiThinking = false;
     if (state.replay && state.replay.player) {
@@ -800,6 +802,7 @@ if (typeof document !== "undefined") {
 
   function startNewRound() {
     exitReplayMode(false);
+    if (resignConfirm) resignConfirm.reset();
     clearTimeout(state.aiTimerId);
     state.board = Array(9).fill(null);
     state.currentTurn = "X";
@@ -943,7 +946,17 @@ if (typeof document !== "undefined") {
   bindSegmentedGroup("[data-symbol]", "symbol", "humanSymbol", startNewRound);
 
   newRoundBtn.addEventListener("click", startNewRound);
-  resignBtn.addEventListener("click", resignRound);
+
+  const resignConfirm = HistoryUI && typeof HistoryUI.createConfirmAction === "function"
+    ? HistoryUI.createConfirmAction(resignBtn, {
+        defaultLabel: "Resign",
+        confirmLabel: "Confirm Resign?",
+        onConfirm: resignRound,
+      })
+    : null;
+  if (!resignConfirm) {
+    resignBtn.addEventListener("click", resignRound);
+  }
 
   resetScoresBtn.addEventListener("click", () => {
     state.scores = { X: 0, O: 0, draw: 0 };

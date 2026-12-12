@@ -65,9 +65,35 @@ test("Replay builds Draughts timeline and formats PDN", () => {
   assert.ok(pdn.includes('[Black "You"]'));
   assert.ok(pdn.includes('[Result "1-0"]'));
   assert.ok(pdn.includes(`1. ${rec.notation} 1-0`));
+
+  const englishPvpPdn = Replay.formatDraughtsPdn({
+    game: "draughts",
+    variant: "english",
+    mode: "pvp",
+    winnerSide: "b",
+    endReason: "no_moves",
+    moves: [rec.notation],
+    endedAt: Date.UTC(2026, 11, 12),
+  });
+  assert.ok(englishPvpPdn.includes('[Black "Player 1"]'));
+  assert.ok(englishPvpPdn.includes('[White "Player 2"]'));
+  assert.ok(englishPvpPdn.includes('[Result "1-0"]'));
+
+  const intlPvpPdn = Replay.formatDraughtsPdn({
+    game: "draughts",
+    variant: "international",
+    mode: "pvp",
+    winnerSide: "w",
+    endReason: "no_moves",
+    moves: ["32-28"],
+    endedAt: Date.UTC(2026, 11, 12),
+  });
+  assert.ok(intlPvpPdn.includes('[White "Player 1"]'));
+  assert.ok(intlPvpPdn.includes('[Black "Player 2"]'));
+  assert.ok(intlPvpPdn.includes('[Result "1-0"]'));
 });
 
-test("Replay builds Tic-Tac-Toe and Arimaa timelines", () => {
+test("Replay builds Tic-Tac-Toe and Arimaa timelines and formats Arimaa log", () => {
   const tttTimeline = Replay.buildReplayTimeline({
     game: "tic-tac-toe",
     moves: ["X → R2,C2", "O → R1,C1", "X → R1,C3"],
@@ -78,6 +104,7 @@ test("Replay builds Tic-Tac-Toe and Arimaa timelines", () => {
 
   // Build valid Arimaa 1-turn sequence ending in finalBoard
   const ag = globalThis.ArimaaEngine.createGame(true);
+  const initialBoard = ag.board.map((p) => (p ? (p.color === "g" ? p.type : p.type.toLowerCase()) : null));
   const goldRabbitSq = globalThis.ArimaaEngine.parseSquare("a2");
   const destSq = globalThis.ArimaaEngine.parseSquare("a3");
   ag.board[destSq] = null;
@@ -85,13 +112,31 @@ test("Replay builds Tic-Tac-Toe and Arimaa timelines", () => {
   const turnRec = globalThis.ArimaaEngine.endTurn(ag, true);
   const finalBoard = ag.board.map((p) => (p ? (p.color === "g" ? p.type : p.type.toLowerCase()) : null));
 
-  const arimaaTimeline = Replay.buildReplayTimeline({
+  const arimaaEntry = {
     game: "arimaa",
+    mode: "ai",
+    difficulty: "6",
+    humanSide: "g",
+    winnerSide: "g",
+    endReason: "goal",
     moves: [`1g: ${turnRec.notation}`],
+    initialBoard,
     finalBoard,
-  });
+    endedAt: Date.UTC(2026, 11, 12),
+  };
+
+  const arimaaTimeline = Replay.buildReplayTimeline(arimaaEntry);
   assert.equal(arimaaTimeline.ok, true);
   assert.equal(arimaaTimeline.frames.length, 2);
+
+  const arimaaLog = Replay.formatArimaaNotation(arimaaEntry);
+  assert.ok(arimaaLog.includes('[Event "Vaibhav Games Arimaa"]'));
+  assert.ok(arimaaLog.includes('[Gold "You"]'));
+  assert.ok(arimaaLog.includes('[Silver "bot_sharp (Lvl 6)"]'));
+  assert.ok(arimaaLog.includes('[Result "1-0"]'));
+  assert.ok(arimaaLog.includes('[GoldSetup "'));
+  assert.ok(arimaaLog.includes('[SilverSetup "'));
+  assert.ok(arimaaLog.includes(`1g: ${turnRec.notation}`));
 });
 
 test("Storage tracks stats, history, and JSON backup import/export", () => {
