@@ -1,4 +1,4 @@
-const CACHE_NAME = 'vaibhav-games-v11';
+const CACHE_NAME = 'vaibhav-games-v12';
 const ENGINE_CACHE_NAME = 'vaibhav-games-engines-v1';
 
 const PRECACHE_URLS = [
@@ -7,6 +7,7 @@ const PRECACHE_URLS = [
   '404.html',
   'site.css',
   'pwa.js',
+  'clock.js',
   'board-drag.js',
   'board-nav.js',
   'storage.js',
@@ -55,10 +56,25 @@ const ENGINE_URLS = [
   'draughts/engines/scan.wasm'
 ];
 
+async function precacheAppShell() {
+  const cache = await caches.open(CACHE_NAME);
+  const scope = self.registration.scope;
+  await Promise.all(
+    PRECACHE_URLS.map(async (relUrl) => {
+      const absUrl = new URL(relUrl, scope).href;
+      // Bypass browser HTTP cache so all precached files come from the same deploy.
+      const resp = await fetch(new Request(absUrl, { cache: 'reload' }));
+      if (!resp || !resp.ok) {
+        throw new Error(`Failed to precache ${relUrl} (${resp ? resp.status : 'network error'})`);
+      }
+      await cache.put(absUrl, resp);
+    })
+  );
+}
+
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME)
-      .then((cache) => cache.addAll(PRECACHE_URLS))
+    precacheAppShell()
       .then(() => self.skipWaiting())
   );
 });
@@ -105,6 +121,19 @@ self.addEventListener('activate', (event) => {
   );
 });
 
+function isIconUrl(url) {
+  const scopePath = new URL(self.registration.scope).pathname;
+  return url.pathname.startsWith(`${scopePath}icons/`);
+}
+
+function buildRevalidatedRequest(request) {
+  try {
+    return new Request(request, { cache: 'no-cache' });
+  } catch {
+    return request;
+  }
+}
+
 self.addEventListener('fetch', (event) => {
   const { request } = event;
   if (request.method !== 'GET') return;
@@ -138,32 +167,66 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  const targetCacheName = isEngineUrl(request.url) ? ENGINE_CACHE_NAME : CACHE_NAME;
+  // Serve heavy WASM/engine binaries cache-first so cached loads do not re-fetch megabytes in the background.
+  if (isEngineUrl(request.url)) {
+    event.respondWith(
+      caches.open(ENGINE_CACHE_NAME).then(async (cache) => {
+        const cached = await cache.match(request);
+        if (cached) return cached;
 
-  event.respondWith(
-    caches.open(targetCacheName).then(async (cache) => {
-      const cached = await cache.match(request);
-
-      const networkPromise = fetch(request)
-        .then((response) => {
-          if (response && response.ok && response.type === 'basic' && !response.redirected) {
-            cache.put(request, response.clone());
+        try {
+          const networkResponse = await fetch(request);
+          if (networkResponse && networkResponse.ok && networkResponse.type === 'basic' && !networkResponse.redirected) {
+            cache.put(request, networkResponse.clone());
           }
-          return response;
-        })
-        .catch(() => null);
+          return networkResponse;
+        } catch {
+          return Response.error();
+        }
+      })
+    );
+    return;
+  }
 
-      if (cached) {
-        event.waitUntil(networkPromise);
-        return cached;
-      }
+  // Static icon assets can safely use stale-while-revalidate.
+  if (isIconUrl(url)) {
+    event.respondWith(
+      caches.open(CACHE_NAME).then(async (cache) => {
+        const cached = await cache.match(request);
+        const networkPromise = fetch(request)
+          .then((response) => {
+            if (response && response.ok && response.type === 'basic' && !response.redirected) {
+              cache.put(request, response.clone());
+            }
+            return response;
+          })
+          .catch(() => null);
 
-      const networkResponse = await networkPromise;
-      if (networkResponse) {
+        if (cached) {
+          event.waitUntil(networkPromise);
+          return cached;
+        }
+
+        const networkResponse = await networkPromise;
+        return networkResponse || Response.error();
+      })
+    );
+    return;
+  }
+
+  // Network-first with HTTP cache revalidation prevents mismatched JS/CSS versions across deploys.
+  event.respondWith(
+    caches.open(CACHE_NAME).then(async (cache) => {
+      try {
+        const networkResponse = await fetch(buildRevalidatedRequest(request));
+        if (networkResponse && networkResponse.ok && networkResponse.type === 'basic' && !networkResponse.redirected) {
+          cache.put(request, networkResponse.clone());
+        }
         return networkResponse;
+      } catch {
+        const cached = await cache.match(request);
+        return cached || Response.error();
       }
-
-      return Response.error();
     })
   );
 });

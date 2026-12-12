@@ -67,3 +67,12 @@ test("DraughtsEngine International 10x10 enforces majority capture and flying ki
   const kingMoves = DraughtsEngine.getLegalMoves(kingGame);
   assert.equal(kingMoves.length, 8);
 });
+
+test("DraughtsEngine timeoutGame sets timeout endReason and winner", () => {
+  const game = DraughtsEngine.createGame("english");
+  assert.equal(DraughtsEngine.timeoutGame(game, "b"), true);
+  assert.equal(game.status, "win");
+  assert.equal(game.winner, "w");
+  assert.equal(game.endReason, "timeout");
+  assert.equal(DraughtsEngine.timeoutGame(game, "w"), false);
+});

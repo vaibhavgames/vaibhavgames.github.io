@@ -1311,3 +1311,50 @@ body {
   border: 2px solid transparent;
   background-clip: content-box;
 }
+
+/* Match Clock Badge in Player Strips */
+.player-strip-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.player-clock {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+  font-size: 0.86rem;
+  font-weight: 800;
+  color: var(--text-muted);
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 4px 9px;
+  min-width: 60px;
+  text-align: center;
+  transition: color var(--transition), border-color var(--transition), background var(--transition);
+}
+
+.player-clock.active {
+  color: #e0f2fe;
+  background: rgba(14, 165, 233, 0.2);
+  border-color: rgba(56, 189, 248, 0.55);
+}
+
+.player-clock.low-time {
+  color: #fde68a;
+  background: rgba(245, 158, 11, 0.18);
+  border-color: rgba(245, 158, 11, 0.55);
+}
+
+.player-clock.low-time.active {
+  color: #fecdd3;
+  background: rgba(244, 63, 94, 0.22);
+  border-color: rgba(251, 113, 133, 0.65);
+}
+
+.player-clock.flagged {
+  color: #fda4af;
+  background: rgba(244, 63, 94, 0.28);
+  border-color: #fb7185;
+}

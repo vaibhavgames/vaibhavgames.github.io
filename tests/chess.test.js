@@ -95,3 +95,11 @@ test("ChessEngine exports PIECE_NAMES, moveToUci, and gameToUciPosition", () => 
     `position fen ${customFen} moves a7a8n`
   );
 });
+
+test("ChessEngine timeoutGame marks winner and prevents moves after timeout", () => {
+  const game = ChessEngine.createGame();
+  assert.equal(ChessEngine.timeoutGame(game, "w"), true);
+  assert.equal(game.status, "timeout");
+  assert.equal(game.winner, "b");
+  assert.equal(ChessEngine.timeoutGame(game, "b"), false);
+});

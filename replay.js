@@ -838,6 +838,9 @@
       `[Black "${players.second}"]`,
       `[Result "${result}"]`,
     ];
+    if (e.endReason === "timeout") {
+      headers.push(`[Termination "time forfeit"]`);
+    }
     const movetext = formatNumberedMoves(moves);
     const body = movetext ? `${movetext} ${result}` : result;
     return `${headers.join("\n")}\n\n${body}`;
@@ -865,6 +868,9 @@
       `[GameType "${gameType}"]`,
       `[Result "${result}"]`,
     ];
+    if (e.endReason === "timeout") {
+      headers.push(`[Termination "time forfeit"]`);
+    }
     const movetext = formatNumberedMoves(moves, (m) => String(m || "").replace(/×/g, "x"));
     const body = movetext ? `${movetext} ${result}` : result;
     return `${headers.join("\n")}\n\n${body}`;

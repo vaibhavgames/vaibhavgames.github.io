@@ -12,6 +12,7 @@ globalThis.ArimaaEngine = require("../arimaa/engine.js");
 const Replay = require("../replay.js");
 const Storage = require("../storage.js");
 const PWA = require("../pwa.js");
+const Clock = require("../clock.js");
 
 test("Replay builds Chess timeline with per-frame FEN and formats PGN", () => {
   const entry = {
@@ -230,4 +231,82 @@ test("Service Worker and PWA helper share ENGINE_CACHE_NAME and ENGINE_URLS", ()
   assert.deepEqual(swUrls, PWA.ENGINE_URLS);
 
   assert.match(swText, /key !== CACHE_NAME && key !== ENGINE_CACHE_NAME/);
+  assert.match(swText, /cache:\s*['"]reload['"]/);
+  assert.match(swText, /cache:\s*['"]no-cache['"]/);
+  assert.match(swText, /['"]clock\.js['"]/);
+});
+
+test("Storage syncs soundEnabled globally across all games and backups", () => {
+  Storage.clearAllData();
+  assert.equal(Storage.isSoundEnabled(), true);
+
+  Storage.savePreferences("chess", { soundEnabled: false });
+  assert.equal(Storage.isSoundEnabled(), false);
+  for (const id of Storage.GAME_IDS) {
+    assert.equal(Storage.getPreferences(id).soundEnabled, false);
+  }
+
+  const backup = Storage.exportAllData();
+  Storage.setSoundEnabled(true);
+  assert.equal(Storage.getPreferences("arimaa").soundEnabled, true);
+
+  const imported = Storage.importAllData(backup);
+  assert.equal(imported.ok, true);
+  assert.equal(Storage.isSoundEnabled(), false);
+  assert.equal(Storage.getPreferences("tic-tac-toe").soundEnabled, false);
+});
+
+test("Clock formats times, applies increments, pauses, and triggers timeout flag", () => {
+  assert.equal(Clock.formatClockMs(180000), "03:00");
+  assert.equal(Clock.formatClockMs(9450), "0:09.4");
+  assert.equal(Clock.formatClockMs(0), "00:00");
+
+  let fakeNow = 1000;
+  let flaggedSide = null;
+  const clock = Clock.createMatchClock({
+    sides: ["w", "b"],
+    presetId: "3+2",
+    now: () => fakeNow,
+    onFlag: (side) => {
+      flaggedSide = side;
+    },
+  });
+
+  assert.equal(clock.isEnabled(), true);
+  assert.equal(clock.getRemaining("w"), 180000);
+
+  // Move 1: White completes move 1; Black's clock starts running.
+  clock.onMoveComplete("w", "b", true);
+  fakeNow += 5000;
+  assert.equal(clock.getRemaining("b"), 175000);
+
+  // Pausing (e.g. during WASM loading) stops elapsed drain.
+  clock.setPaused(true);
+  fakeNow += 10000;
+  assert.equal(clock.getRemaining("b"), 175000);
+  clock.setPaused(false);
+
+  // Black plays after another 2s -> gets +2s increment (175000 - 2000 + 2000 = 175000).
+  fakeNow += 2000;
+  clock.onMoveComplete("b", "w", true);
+  assert.equal(clock.getRemaining("b"), 175000);
+
+  // White burns full remaining clock -> flags.
+  fakeNow += 181000;
+  assert.equal(clock.flush(), false);
+  assert.equal(flaggedSide, "w");
+  assert.equal(clock.getRemaining("w"), 0);
+  clock.destroy();
+
+  const pgnTimeout = Replay.formatChessPgn({
+    game: "chess",
+    mode: "ai",
+    difficulty: "4",
+    humanSide: "w",
+    winnerSide: "w",
+    endReason: "timeout",
+    moves: ["e4", "e5"],
+  });
+  assert.ok(pgnTimeout.includes('[Termination "time forfeit"]'));
+  assert.ok(pgnTimeout.includes('[Result "1-0"]'));
 });

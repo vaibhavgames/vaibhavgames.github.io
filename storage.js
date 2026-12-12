@@ -26,8 +26,8 @@
 
   const DEFAULT_PREFERENCES = {
     arimaa: { mode: "ai", difficulty: "4", humanColor: "g", soundEnabled: true },
-    chess: { mode: "ai", difficulty: "4", humanColor: "w", soundEnabled: true },
-    draughts: { variant: "english", mode: "ai", difficulty: "4", humanColor: "b", soundEnabled: true },
+    chess: { mode: "ai", difficulty: "4", humanColor: "w", timeControl: "off", soundEnabled: true },
+    draughts: { variant: "english", mode: "ai", difficulty: "4", humanColor: "b", timeControl: "off", soundEnabled: true },
     "tic-tac-toe": { mode: "ai", difficulty: "4", humanSymbol: "X", soundEnabled: true },
   };
 
@@ -117,6 +117,7 @@
 
     return {
       version: 1,
+      settings: { soundEnabled: true },
       preferences,
       stats,
       activeGames,
@@ -200,10 +201,15 @@
     const store = createDefaultStore();
     if (!raw || typeof raw !== "object") return store;
 
+    if (raw.settings && typeof raw.settings === "object" && typeof raw.settings.soundEnabled === "boolean") {
+      store.settings.soundEnabled = raw.settings.soundEnabled;
+    }
+
     for (const id of GAME_IDS) {
       if (raw.preferences && raw.preferences[id] && typeof raw.preferences[id] === "object") {
         store.preferences[id] = { ...store.preferences[id], ...raw.preferences[id] };
       }
+      store.preferences[id].soundEnabled = store.settings.soundEnabled;
       if (raw.stats && raw.stats[id]) {
         store.stats[id] = normalizeGameStats(id, raw.stats[id]);
       }
@@ -310,6 +316,7 @@
     const store = loadStore();
     const merged = { ...DEFAULT_PREFERENCES[gameId], ...store.preferences[gameId] };
     merged.difficulty = normalizeDifficulty(merged.difficulty, "4");
+    merged.soundEnabled = store.settings ? store.settings.soundEnabled !== false : merged.soundEnabled !== false;
     return merged;
   }
 
@@ -317,6 +324,29 @@
     if (!GAME_META[gameId] || !prefs || typeof prefs !== "object") return false;
     const store = loadStore();
     store.preferences[gameId] = { ...store.preferences[gameId], ...prefs };
+    if (typeof prefs.soundEnabled === "boolean") {
+      store.settings = store.settings || { soundEnabled: true };
+      store.settings.soundEnabled = prefs.soundEnabled;
+      for (const id of GAME_IDS) {
+        store.preferences[id].soundEnabled = prefs.soundEnabled;
+      }
+    }
+    return saveStore(store);
+  }
+
+  function isSoundEnabled() {
+    const store = loadStore();
+    return store.settings ? store.settings.soundEnabled !== false : true;
+  }
+
+  function setSoundEnabled(enabled) {
+    const store = loadStore();
+    const val = Boolean(enabled);
+    store.settings = store.settings || { soundEnabled: val };
+    store.settings.soundEnabled = val;
+    for (const id of GAME_IDS) {
+      store.preferences[id].soundEnabled = val;
+    }
     return saveStore(store);
   }
 
@@ -596,7 +626,7 @@
     try {
       const parsed = JSON.parse(jsonText);
       const rawData = parsed && parsed.data ? parsed.data : parsed;
-      if (!rawData || typeof rawData !== "object" || (!rawData.stats && !rawData.history && !rawData.preferences)) {
+      if (!rawData || typeof rawData !== "object" || (!rawData.stats && !rawData.history && !rawData.preferences && !rawData.settings)) {
         return { ok: false, error: "Invalid Vaibhav Games backup file." };
       }
       const normalized = normalizeStore(rawData);
@@ -621,6 +651,8 @@
     normalizeDifficulty,
     getPreferences,
     savePreferences,
+    isSoundEnabled,
+    setSoundEnabled,
     getActiveGame,
     saveActiveGame,
     clearActiveGame,

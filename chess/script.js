@@ -7,6 +7,7 @@
   const Replay = window.VaibhavReplay || null;
   const BoardNav = window.VaibhavBoardNav || null;
   const BoardDrag = window.VaibhavBoardDrag || null;
+  const Clock = window.VaibhavClock || null;
   const GAME_ID = "chess";
 
   function normalizeDifficulty(val) {
@@ -79,6 +80,7 @@
     mode: initialPrefs.mode === "pvp" ? "pvp" : "ai", // "ai" | "pvp"
     difficulty: normalizeDifficulty(initialPrefs.difficulty),
     humanColor: initialPrefs.humanColor === "b" ? "b" : "w", // "w" | "b"
+    timeControl: Clock ? Clock.normalizeTimeControl(initialPrefs.timeControl) : "off",
     flipped: false,
     selectedSquare: null,
     legalMovesForSelected: [],
@@ -112,6 +114,8 @@
   const bottomSwatchEl = document.getElementById("bottom-swatch");
   const topCapturedEl = document.getElementById("top-captured");
   const bottomCapturedEl = document.getElementById("bottom-captured");
+  const topClockEl = document.getElementById("top-clock");
+  const bottomClockEl = document.getElementById("bottom-clock");
   const difficultyGroup = document.getElementById("difficulty-group");
   const engineLevelBadge = document.getElementById("engine-level-badge");
   const colorGroup = document.getElementById("color-group");
@@ -129,6 +133,7 @@
       mode: state.mode,
       difficulty: state.difficulty,
       humanColor: state.humanColor,
+      timeControl: state.timeControl,
       soundEnabled: state.soundEnabled,
     });
   }
@@ -140,6 +145,8 @@
       mode: state.mode,
       difficulty: state.difficulty,
       humanColor: state.humanColor,
+      timeControl: state.timeControl,
+      clocks: matchClock ? matchClock.serialize() : null,
       flipped: state.flipped,
       startedAt: state.startedAt,
       recorded: state.recorded,
@@ -169,6 +176,15 @@
           : `AI wins (${winnerLabel}) — you resigned`;
       }
       return `${winnerLabel} wins — ${loserLabel} resigned`;
+    }
+    if (g.status === "timeout") {
+      const winnerLabel = g.winner === "w" ? "White" : "Black";
+      if (state.mode === "ai") {
+        return g.winner === state.humanColor
+          ? `You win (${winnerLabel}) — AI ran out of time`
+          : `AI wins (${winnerLabel}) — you ran out of time`;
+      }
+      return `${winnerLabel} wins on time`;
     }
     if (g.status === "stalemate") return "Draw by stalemate";
     if (g.status === "draw_material") return "Draw — insufficient material";
@@ -323,6 +339,65 @@
 
     renderCap(topCapturedEl, topColor);
     renderCap(bottomCapturedEl, bottomColor);
+    renderClocks();
+  }
+
+  function renderClocks() {
+    if (!topClockEl || !bottomClockEl || !Clock) return;
+    if (state.replay || !matchClock || !matchClock.isEnabled()) {
+      topClockEl.classList.add("hidden");
+      bottomClockEl.classList.add("hidden");
+      return;
+    }
+
+    const topColor = state.flipped ? "w" : "b";
+    const bottomColor = state.flipped ? "b" : "w";
+    const g = state.game;
+    const isTicking = g.status === "playing" && g.history.length > 0 && !(state.mode === "ai" && state.isEngineLoading);
+
+    const updateClockEl = (el, sideColor) => {
+      const ms = matchClock.getRemaining(sideColor);
+      el.textContent = Clock.formatClockMs(ms);
+      el.classList.remove("hidden");
+      el.classList.toggle("active", isTicking && g.turn === sideColor);
+      el.classList.toggle("low-time", ms > 0 && ms <= 30000);
+      el.classList.toggle("flagged", ms === 0 || (g.status === "timeout" && g.winner !== sideColor));
+    };
+
+    updateClockEl(topClockEl, topColor);
+    updateClockEl(bottomClockEl, bottomColor);
+  }
+
+  function handleTimeOut(loserColor) {
+    if (state.replay || state.game.status !== "playing") return;
+    cancelPendingAi();
+    state.isAiThinking = false;
+    state.pendingPromotion = null;
+    promoModal.classList.add("hidden");
+    clearSelection();
+    if (typeof Engine.timeoutGame === "function" && Engine.timeoutGame(state.game, loserColor)) {
+      playTone(349.23, 0.14, "sine", 0);
+      playTone(293.66, 0.2, "sine", 0.12);
+      recordOutcomeIfNeeded();
+      persistActiveGame();
+      renderAll();
+    }
+  }
+
+  const matchClock = Clock
+    ? Clock.createMatchClock({
+        sides: ["w", "b"],
+        presetId: state.timeControl,
+        onTick: renderClocks,
+        onFlag: handleTimeOut,
+      })
+    : null;
+
+  function setEngineLoading(loading) {
+    state.isEngineLoading = loading;
+    if (matchClock) {
+      matchClock.setPaused(loading && state.mode === "ai");
+    }
   }
 
   function renderStatus() {
@@ -360,6 +435,20 @@
             : `AI wins (${winnerLabel}) — you resigned!`;
       } else {
         statusEl.textContent = `${winnerLabel} wins — ${loserLabel} resigned!`;
+      }
+      return;
+    }
+
+    if (g.status === "timeout") {
+      const winnerLabel = g.winner === "w" ? "White" : "Black";
+      statusEl.classList.add("status-win");
+      if (state.mode === "ai") {
+        statusEl.textContent =
+          g.winner === state.humanColor
+            ? `You win (${winnerLabel}) — AI ran out of time!`
+            : `AI wins (${winnerLabel}) — you ran out of time!`;
+      } else {
+        statusEl.textContent = `${winnerLabel} wins on time!`;
       }
       return;
     }
@@ -537,7 +626,7 @@
         btn.dataset.square = String(sq);
 
         const sqLabel = Engine.squareName(sq);
-        const pieceName = piece ? (Engine.PIECE_NAMES[piece.type] || piece.type) : "";
+        const pieceName = piece ? ((Engine.PIECE_NAMES && Engine.PIECE_NAMES[piece.type]) || piece.type) : "";
         const pieceLabel = piece
           ? `${piece.color === "w" ? "White" : "Black"} ${pieceName}`
           : "empty";
@@ -610,6 +699,7 @@
     undoBtn.disabled =
       state.isAiThinking ||
       state.game.status === "resigned" ||
+      state.game.status === "timeout" ||
       state.game.history.length < minUndo;
     resignBtn.disabled = state.game.status !== "playing" || state.game.history.length === 0;
   }
@@ -625,7 +715,17 @@
   function executeMove(move) {
     if (resignConfirm) resignConfirm.reset();
     clearSelection();
+    const moverColor = state.game.turn;
     const entry = Engine.makeMove(state.game, move, true);
+    if (matchClock && matchClock.isEnabled()) {
+      if (state.game.status === "playing") {
+        if (!matchClock.onMoveComplete(moverColor, state.game.turn, true)) {
+          return;
+        }
+      } else {
+        matchClock.stop();
+      }
+    }
     playSoundForMove(entry);
     recordOutcomeIfNeeded();
     persistActiveGame();
@@ -648,7 +748,7 @@
     for (const promoType of ["Q", "R", "B", "N"]) {
       const move = moves.find((m) => m.promotion === promoType);
       if (!move) continue;
-      const promoName = Engine.PIECE_NAMES[promoType] || promoType;
+      const promoName = (Engine.PIECE_NAMES && Engine.PIECE_NAMES[promoType]) || promoType;
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "promo-btn";
@@ -809,7 +909,7 @@
     if (sfReady && sfWorker) {
       return Promise.resolve(sfWorker);
     }
-    state.isEngineLoading = true;
+    setEngineLoading(true);
     renderStatus();
     renderControls();
     return new Promise((resolve, reject) => {
@@ -820,7 +920,7 @@
         sfWorker = new Worker("engines/stockfish-19-lite-single.js");
       } catch (err) {
         sfBootFailed = true;
-        state.isEngineLoading = false;
+        setEngineLoading(false);
         sfDownloadProgress = null;
         renderControls();
         const waiters = sfWaiters.splice(0);
@@ -859,7 +959,7 @@
         } else if (line === "readyok") {
           if (!sfReady) {
             sfReady = true;
-            state.isEngineLoading = false;
+            setEngineLoading(false);
             sfDownloadProgress = null;
             renderStatus();
             renderControls();
@@ -882,7 +982,7 @@
 
       sfWorker.onerror = (err) => {
         sfBootFailed = true;
-        state.isEngineLoading = false;
+        setEngineLoading(false);
         sfDownloadProgress = null;
         renderStatus();
         renderControls();
@@ -903,7 +1003,7 @@
       setTimeout(() => {
         if (!sawUciOk && !sfReady) {
           sfBootFailed = true;
-          state.isEngineLoading = false;
+          setEngineLoading(false);
           sfDownloadProgress = null;
           renderStatus();
           renderControls();
@@ -957,13 +1057,25 @@
     ]);
     if (sfRunningGo === cur) {
       sfRunningGo = null;
+      if (sfWorker) {
+        try {
+          sfWorker.terminate();
+        } catch {
+          // ignore
+        }
+        sfWorker = null;
+        sfReady = false;
+        sfNeedsNewGame = false;
+        setEngineLoading(false);
+      }
+      return false;
     }
     return true;
   }
 
   async function queryStockfishBestMove(positionCmd, levelKey, seq) {
     const cfg = STOCKFISH_LEVELS[levelKey] || STOCKFISH_LEVELS["4"];
-    const worker = await ensureStockfish();
+    let worker = await ensureStockfish();
     if (seq !== aiSearchSeq) {
       throw new Error("Superseded");
     }
@@ -973,7 +1085,12 @@
       throw new Error("Superseded");
     }
 
-    if (wasInterrupted) {
+    if (!sfWorker) {
+      worker = await ensureStockfish();
+      if (seq !== aiSearchSeq) {
+        throw new Error("Superseded");
+      }
+    } else if (wasInterrupted) {
       await waitForStockfishReady(worker);
       if (seq !== aiSearchSeq) {
         throw new Error("Superseded");
@@ -1095,6 +1212,7 @@
 
     if (resignConfirm) resignConfirm.reset();
     cancelPendingAi();
+    if (matchClock) matchClock.stop();
     state.isAiThinking = false;
     state.pendingPromotion = null;
     promoModal.classList.add("hidden");
@@ -1159,6 +1277,10 @@
     promoModal.classList.add("hidden");
     clearSelection();
     state.game = Engine.createGame();
+    if (matchClock) {
+      matchClock.setPreset(state.timeControl);
+      if (state.mode !== "ai") matchClock.setPaused(false);
+    }
     state.flipped = state.mode === "ai" && state.humanColor === "b";
     state.startedAt = Date.now();
     state.recorded = false;
@@ -1195,14 +1317,28 @@
       state.mode = saved.mode === "pvp" ? "pvp" : "ai";
       state.difficulty = normalizeDifficulty(saved.difficulty);
       state.humanColor = saved.humanColor === "b" ? "b" : "w";
+      state.timeControl = Clock
+        ? Clock.normalizeTimeControl(saved.timeControl || state.timeControl)
+        : "off";
       state.flipped = Boolean(saved.flipped);
       state.startedAt = Number.isFinite(saved.startedAt) ? saved.startedAt : Date.now();
       state.recorded = Boolean(saved.recorded);
       state.game = saved.game;
+      if (matchClock) {
+        if (saved.clocks && saved.clocks.timeControl === state.timeControl) {
+          matchClock.restore(saved.clocks);
+        } else {
+          matchClock.setPreset(state.timeControl);
+        }
+        if (state.game.status === "playing" && state.game.history.length > 0 && matchClock.isEnabled()) {
+          matchClock.resumeTurn(state.game.turn);
+        }
+      }
 
       syncSegmentedButtons("[data-mode]", "mode", state.mode);
       syncSegmentedButtons("[data-difficulty]", "difficulty", state.difficulty);
       syncSegmentedButtons("[data-color]", "color", state.humanColor);
+      syncSegmentedButtons("[data-clock]", "clock", state.timeControl);
       renderAll();
       scheduleAiIfNeeded();
       scheduleIdlePrewarm();
@@ -1238,10 +1374,24 @@
     }
   });
   bindSegmented("[data-color]", "color", "humanColor", startNewGame);
+  bindSegmented("[data-clock]", "clock", "timeControl", () => {
+    if (state.game.history.length === 0 && state.game.status === "playing" && !state.replay) {
+      if (matchClock) matchClock.setPreset(state.timeControl);
+      persistActiveGame();
+      renderAll();
+    } else {
+      startNewGame();
+    }
+  });
 
   undoBtn.addEventListener("click", () => {
     const minUndo = state.mode === "ai" && state.humanColor === "b" ? 2 : 1;
-    if (state.isAiThinking || state.game.status === "resigned" || state.game.history.length < minUndo) return;
+    if (
+      state.isAiThinking ||
+      state.game.status === "resigned" ||
+      state.game.status === "timeout" ||
+      state.game.history.length < minUndo
+    ) return;
     if (resignConfirm) resignConfirm.reset();
     promoModal.classList.add("hidden");
     state.pendingPromotion = null;
@@ -1255,6 +1405,13 @@
       }
     } else {
       Engine.undoMove(state.game);
+    }
+    if (matchClock && matchClock.isEnabled()) {
+      if (state.game.history.length === 0) {
+        matchClock.setPreset(state.timeControl);
+      } else if (state.game.status === "playing") {
+        matchClock.resumeTurn(state.game.turn);
+      }
     }
     persistActiveGame();
     renderAll();
@@ -1270,6 +1427,7 @@
   function performResign() {
     if (state.game.status !== "playing" || state.game.history.length === 0) return;
     cancelPendingAi();
+    if (matchClock) matchClock.stop();
     state.isAiThinking = false;
     state.pendingPromotion = null;
     promoModal.classList.add("hidden");
@@ -1303,6 +1461,13 @@
     savePreferences();
     syncSoundButton();
   });
+
+  if (HistoryUI && typeof HistoryUI.bindSoundSync === "function") {
+    HistoryUI.bindSoundSync((enabled) => {
+      state.soundEnabled = enabled;
+      syncSoundButton();
+    });
+  }
 
   if (BoardNav) {
     BoardNav.attachBoardKeyboardNav(boardEl, {
@@ -1397,6 +1562,7 @@
   syncSegmentedButtons("[data-mode]", "mode", state.mode);
   syncSegmentedButtons("[data-difficulty]", "difficulty", state.difficulty);
   syncSegmentedButtons("[data-color]", "color", state.humanColor);
+  syncSegmentedButtons("[data-clock]", "clock", state.timeControl);
   syncSoundButton();
 
   const replayParam = new URLSearchParams(window.location.search).get("replay");

@@ -20,7 +20,7 @@
     H: "Horse",
     D: "Dog",
     C: "Cat",
-    R: 1 && "Rabbit",
+    R: "Rabbit",
   };
 
   const PIECE_VALUES = {

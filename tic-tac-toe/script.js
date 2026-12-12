@@ -983,6 +983,13 @@ if (typeof document !== "undefined") {
     syncSoundButton();
   });
 
+  if (HistoryUI && typeof HistoryUI.bindSoundSync === "function") {
+    HistoryUI.bindSoundSync((enabled) => {
+      state.soundEnabled = enabled;
+      syncSoundButton();
+    });
+  }
+
   if (statsBtn && HistoryUI) {
     statsBtn.addEventListener("click", () => {
       HistoryUI.openGameModal(GAME_ID, {

@@ -302,7 +302,8 @@
       el.innerHTML = list
         .map((p) => {
           const cls = p.color === "g" ? "gold" : "silver";
-          return `<span class="captured-chip ${cls}" title="${Engine.PIECE_NAMES[p.type]}">${p.type}</span>`;
+          const name = (Engine.PIECE_NAMES && Engine.PIECE_NAMES[p.type]) || p.type;
+          return `<span class="captured-chip ${cls}" title="${name}">${p.type}</span>`;
         })
         .join("");
     };
@@ -562,7 +563,7 @@
 
         const sqLabel = Engine.squareName(sq);
         const pieceDesc = piece
-          ? `${piece.color === "g" ? "Gold" : "Silver"} ${Engine.PIECE_NAMES[piece.type]}`
+          ? `${piece.color === "g" ? "Gold" : "Silver"} ${(Engine.PIECE_NAMES && Engine.PIECE_NAMES[piece.type]) || piece.type}`
           : "empty";
         btn.setAttribute("aria-label", `${sqLabel}${trap ? " trap" : ""}, ${pieceDesc}`);
 
@@ -869,9 +870,35 @@
     if (!worker) return Promise.reject(new Error("Worker unavailable"));
     return new Promise((resolve, reject) => {
       const id = ++aiReqId;
-      aiPending.set(id, { resolve, reject });
+      aiPending.set(id, { resolve, reject, type: payload.type });
       worker.postMessage({ id, ...payload });
     });
+  }
+
+  function terminateAiWorker() {
+    if (aiWorker) {
+      try {
+        aiWorker.terminate();
+      } catch {
+        // ignore
+      }
+      aiWorker = null;
+    }
+    aiWorkerReady = false;
+    state.isEngineLoading = false;
+    for (const p of aiPending.values()) {
+      p.reject(new Error("Cancelled"));
+    }
+    aiPending.clear();
+  }
+
+  function cancelPendingAi() {
+    aiSearchSeq += 1;
+    clearAiTimers();
+    const hasActiveSearch = Array.from(aiPending.values()).some((p) => p.type !== "warmup");
+    if (hasActiveSearch) {
+      terminateAiWorker();
+    }
   }
 
   function prewarmSharp() {
@@ -1097,8 +1124,7 @@
     state.isAiThinking = true;
     renderStatusAndSteps();
     renderControls();
-    clearAiTimers();
-    aiSearchSeq += 1;
+    cancelPendingAi();
     const mySeq = aiSearchSeq;
     const levelKey = state.difficulty;
     const cfg = SHARP_LEVELS[levelKey] || SHARP_LEVELS["4"];
@@ -1184,8 +1210,7 @@
     if (!timeline.ok || timeline.frames.length === 0) return false;
 
     if (resignConfirm) resignConfirm.reset();
-    aiSearchSeq += 1;
-    clearAiTimers();
+    cancelPendingAi();
     state.isAiThinking = false;
     state.setupSelectedSq = null;
     clearSelection();
@@ -1238,8 +1263,7 @@
     if (HistoryUI && typeof HistoryUI.resetCopyFeedback === "function") {
       HistoryUI.resetCopyFeedback(copyLogBtn, "Log");
     }
-    aiSearchSeq += 1;
-    clearAiTimers();
+    cancelPendingAi();
     state.isAiThinking = false;
     state.setupSelectedSq = null;
     clearSelection();
@@ -1273,13 +1297,15 @@
 
   function restoreSavedOrStartNew() {
     const saved = Storage ? Storage.getActiveGame(GAME_ID) : null;
-    if (
+    const hasSavedProgress =
       saved &&
       saved.game &&
       Array.isArray(saved.game.board) &&
       saved.game.board.length === 64 &&
-      (saved.game.phase === "playing" || (saved.game.phase === "setup" && saved.game.setupTurn === "s"))
-    ) {
+      ((Array.isArray(saved.game.turnHistory) && saved.game.turnHistory.length > 0) ||
+        (Array.isArray(saved.game.turnSteps) && saved.game.turnSteps.length > 0) ||
+        (saved.game.phase === "setup" && saved.game.setupTurn === "s"));
+    if (hasSavedProgress) {
       state.mode = saved.mode === "pvp" ? "pvp" : "ai";
       state.difficulty = normalizeDifficulty(saved.difficulty);
       state.humanColor = saved.humanColor === "s" ? "s" : "g";
@@ -1414,8 +1440,7 @@
     if (g.status !== "playing" || g.phase !== "playing" || (g.turnHistory.length === 0 && g.turnSteps.length === 0)) {
       return;
     }
-    aiSearchSeq += 1;
-    clearAiTimers();
+    cancelPendingAi();
     state.isAiThinking = false;
     state.setupSelectedSq = null;
     clearSelection();
@@ -1448,6 +1473,13 @@
     savePreferences();
     syncSoundButton();
   });
+
+  if (HistoryUI && typeof HistoryUI.bindSoundSync === "function") {
+    HistoryUI.bindSoundSync((enabled) => {
+      state.soundEnabled = enabled;
+      syncSoundButton();
+    });
+  }
 
   if (BoardNav) {
     BoardNav.attachBoardKeyboardNav(boardEl, {

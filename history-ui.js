@@ -2,7 +2,84 @@
   "use strict";
 
   const Storage = root.VaibhavStorage;
-  const Replay = root.VaibhavReplay || null;
+
+  const ENGINE_ASSETS = {
+    arimaa: { globalKey: "ArimaaEngine", src: "arimaa/engine.js" },
+    chess: { globalKey: "ChessEngine", src: "chess/engine.js" },
+    draughts: { globalKey: "DraughtsEngine", src: "draughts/engine.js" },
+  };
+  const scriptLoadPromises = new Map();
+
+  function getReplay() {
+    return root.VaibhavReplay || null;
+  }
+
+  function getSiteRootUrl() {
+    if (typeof document === "undefined") return "";
+    const manifestLink = document.querySelector('link[rel="manifest"]');
+    return manifestLink ? new URL("./", manifestLink.href).href : new URL("/", root.location.href).href;
+  }
+
+  function loadScriptOnce(relPath) {
+    if (typeof document === "undefined") return Promise.resolve();
+    const url = new URL(relPath, getSiteRootUrl()).href;
+    if (scriptLoadPromises.has(url)) return scriptLoadPromises.get(url);
+
+    const existing = Array.from(document.scripts || []).find((s) => s.src === url);
+    if (existing && (existing.dataset.loaded === "1" || existing.readyState === "complete")) {
+      const resolved = Promise.resolve();
+      scriptLoadPromises.set(url, resolved);
+      return resolved;
+    }
+
+    const promise = new Promise((resolve, reject) => {
+      const script = existing || document.createElement("script");
+      script.async = false;
+      script.addEventListener(
+        "load",
+        () => {
+          script.dataset.loaded = "1";
+          resolve();
+        },
+        { once: true }
+      );
+      script.addEventListener(
+        "error",
+        () => {
+          scriptLoadPromises.delete(url);
+          reject(new Error(`Failed to load ${relPath}`));
+        },
+        { once: true }
+      );
+      if (!existing) {
+        script.src = url;
+        (document.head || document.body || document.documentElement).appendChild(script);
+      }
+    });
+
+    scriptLoadPromises.set(url, promise);
+    return promise;
+  }
+
+  function hasReplayDependencies(gameId) {
+    if (!getReplay()) return false;
+    const spec = ENGINE_ASSETS[gameId];
+    return !spec || Boolean(root[spec.globalKey]);
+  }
+
+  async function ensureReplayDependencies(gameId) {
+    const tasks = [];
+    if (!getReplay()) {
+      tasks.push(loadScriptOnce("replay.js"));
+    }
+    const spec = ENGINE_ASSETS[gameId];
+    if (spec && !root[spec.globalKey]) {
+      tasks.push(loadScriptOnce(spec.src));
+    }
+    if (tasks.length === 0) return true;
+    await Promise.all(tasks);
+    return hasReplayDependencies(gameId);
+  }
 
   const CHESS_UNICODE = {
     wK: "♔", wQ: "♕", wR: "♖", wB: "♗", wN: "♘", wP: "♙",
@@ -428,6 +505,7 @@
     tab: "stats",
     filterMode: "all",
     selectedEntryId: null,
+    replayLoadFailedForId: null,
     confirmReset: false,
     onUpdate: null,
     onReplayOnBoard: null,
@@ -454,6 +532,33 @@
     if (prev && prev.isConnected && typeof prev.focus === "function") {
       prev.focus();
     }
+  }
+
+  function renderModalFooter(footerEl, gameId, meta) {
+    footerEl.innerHTML = `
+      <button type="button" class="btn btn-secondary btn-sm" id="vh-export-btn">Export Backup</button>
+      <button type="button" class="btn btn-danger btn-sm" id="vh-reset-game-btn">${
+        modalState.confirmReset ? "Click Again to Confirm Reset" : `Reset ${meta.name} Data`
+      }</button>
+    `;
+
+    document.getElementById("vh-export-btn").addEventListener("click", () => {
+      const dateStr = new Date().toISOString().slice(0, 10);
+      triggerJsonDownload(`vaibhav-games-backup-${dateStr}.json`, Storage.exportAllData());
+    });
+
+    document.getElementById("vh-reset-game-btn").addEventListener("click", () => {
+      if (!modalState.confirmReset) {
+        modalState.confirmReset = true;
+        renderModalContent();
+        return;
+      }
+      Storage.clearGameData(gameId, { stats: true, history: true, active: false });
+      modalState.confirmReset = false;
+      modalState.selectedEntryId = null;
+      renderModalContent();
+      if (typeof modalState.onUpdate === "function") modalState.onUpdate();
+    });
   }
 
   function renderModalContent() {
@@ -598,6 +703,27 @@
         return;
       }
 
+      if (!hasReplayDependencies(gameId) && modalState.replayLoadFailedForId !== entry.id) {
+        const loadingEntryId = entry.id;
+        bodyEl.innerHTML = `<div class="saved-empty">Loading replay viewer…</div>`;
+        renderModalFooter(footerEl, gameId, meta);
+        ensureReplayDependencies(gameId)
+          .catch(() => false)
+          .then((ok) => {
+            const backdrop = document.getElementById("vh-stats-modal-backdrop");
+            if (!backdrop || backdrop.classList.contains("hidden")) return;
+            if (modalState.gameId !== gameId || modalState.tab !== "history" || modalState.selectedEntryId !== loadingEntryId) {
+              return;
+            }
+            if (!ok) {
+              modalState.replayLoadFailedForId = loadingEntryId;
+            }
+            renderModalContent();
+          });
+        return;
+      }
+
+      const Replay = getReplay();
       const timeline = Replay ? Replay.buildReplayTimeline(entry) : null;
       const canReplay = Boolean(timeline && timeline.ok && timeline.frames.length > 1);
       const maxReplayIndex = canReplay ? timeline.frames.length - 1 : 0;
@@ -856,30 +982,7 @@
       });
     }
 
-    footerEl.innerHTML = `
-      <button type="button" class="btn btn-secondary btn-sm" id="vh-export-btn">Export Backup</button>
-      <button type="button" class="btn btn-danger btn-sm" id="vh-reset-game-btn">${
-        modalState.confirmReset ? "Click Again to Confirm Reset" : `Reset ${meta.name} Data`
-      }</button>
-    `;
-
-    document.getElementById("vh-export-btn").addEventListener("click", () => {
-      const dateStr = new Date().toISOString().slice(0, 10);
-      triggerJsonDownload(`vaibhav-games-backup-${dateStr}.json`, Storage.exportAllData());
-    });
-
-    document.getElementById("vh-reset-game-btn").addEventListener("click", () => {
-      if (!modalState.confirmReset) {
-        modalState.confirmReset = true;
-        renderModalContent();
-        return;
-      }
-      Storage.clearGameData(gameId, { stats: true, history: true, active: false });
-      modalState.confirmReset = false;
-      modalState.selectedEntryId = null;
-      renderModalContent();
-      if (typeof modalState.onUpdate === "function") modalState.onUpdate();
-    });
+    renderModalFooter(footerEl, gameId, meta);
   }
 
   function openGameModal(gameId, options = {}) {
@@ -893,6 +996,7 @@
       tab: options.initialTab || "stats",
       filterMode: "all",
       selectedEntryId: options.initialEntryId || null,
+      replayLoadFailedForId: null,
       confirmReset: false,
       onUpdate: options.onUpdate || null,
       onReplayOnBoard: options.onReplayOnBoard || null,
@@ -987,6 +1091,7 @@
               })
               .join("");
 
+      const soundOn = typeof Storage.isSoundEnabled === "function" ? Storage.isSoundEnabled() : true;
       hubSection.innerHTML = `
         <div class="hub-stats-card">
           <div class="hub-stats-header">
@@ -995,6 +1100,7 @@
               <p>Saved locally on this device — resume active games anytime or inspect past moves.</p>
             </div>
             <div class="hub-data-actions">
+              <button type="button" class="btn btn-secondary btn-sm" id="hub-sound-btn" aria-pressed="${String(soundOn)}" title="${soundOn ? "Mute sound across all games" : "Unmute sound across all games"}">${soundOn ? "🔊 Sound On" : "🔇 Sound Off"}</button>
               ${
                 offlineStatus.supported
                   ? `<button type="button" class="btn btn-secondary btn-sm" id="hub-offline-btn" ${
@@ -1058,6 +1164,16 @@
           <div class="saved-games-list hub-recent-list">${recentHtml}</div>
         </div>
       `;
+
+      const soundBtn = document.getElementById("hub-sound-btn");
+      if (soundBtn && typeof Storage.setSoundEnabled === "function") {
+        soundBtn.addEventListener("click", () => {
+          const next = !(typeof Storage.isSoundEnabled === "function" ? Storage.isSoundEnabled() : true);
+          Storage.setSoundEnabled(next);
+          statusNote = next ? "Sound effects enabled across all games." : "Sound effects muted across all games.";
+          renderHub();
+        });
+      }
 
       const offlineBtn = document.getElementById("hub-offline-btn");
       if (offlineBtn && root.VaibhavPWA) {
@@ -1139,6 +1255,13 @@
 
     renderHub();
 
+    if (typeof window !== "undefined") {
+      window.addEventListener("pageshow", () => renderHub());
+      window.addEventListener("storage", (e) => {
+        if (!e.key || e.key === Storage.STORAGE_KEY) renderHub();
+      });
+    }
+
     if (root.VaibhavPWA && typeof root.VaibhavPWA.checkOfflineEngines === "function") {
       root.VaibhavPWA.checkOfflineEngines().then((res) => {
         if (res && res.supported !== false) {
@@ -1150,9 +1273,23 @@
     }
   }
 
+  function bindSoundSync(onSync) {
+    if (!Storage || typeof Storage.isSoundEnabled !== "function" || typeof onSync !== "function") {
+      return;
+    }
+    const sync = () => onSync(Storage.isSoundEnabled());
+    if (typeof window !== "undefined") {
+      window.addEventListener("pageshow", sync);
+      window.addEventListener("storage", (e) => {
+        if (!e.key || e.key === Storage.STORAGE_KEY) sync();
+      });
+    }
+  }
+
   root.VaibhavHistoryUI = {
     openGameModal,
     initArcadeHub,
+    bindSoundSync,
     formatDuration,
     formatDate,
     formatMovesText,

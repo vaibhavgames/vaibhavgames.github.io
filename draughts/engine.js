@@ -549,6 +549,15 @@
     return true;
   }
 
+  function timeoutGame(game, color) {
+    if (game.status !== "playing") return false;
+    const loser = color === "w" || color === "b" ? color : game.turn;
+    game.status = "win";
+    game.winner = opponent(loser);
+    game.endReason = "timeout";
+    return true;
+  }
+
   // ==================== AI ENGINE ====================
 
   function evaluateBoard(game, perspective) {
@@ -857,6 +866,7 @@
     makeMove,
     undoMove,
     resignGame,
+    timeoutGame,
     chooseAiMove,
     evaluateBoard,
     formatMoveNotation,

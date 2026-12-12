@@ -54,7 +54,10 @@
             <span class="player-swatch swatch-white" id="top-swatch"></span>
             <span class="player-name" id="top-name">AI (White)</span>
           </div>
-          <div class="captured-row" id="top-captured" aria-label="Captured pieces"></div>
+          <div class="player-strip-meta">
+            <div class="captured-row" id="top-captured" aria-label="Captured pieces"></div>
+            <div class="player-clock hidden" id="top-clock" aria-label="Top player clock"></div>
+          </div>
         </div>
 
         <div class="board-frame">
@@ -66,7 +69,10 @@
             <span class="player-swatch swatch-black" id="bottom-swatch"></span>
             <span class="player-name" id="bottom-name">You (Black)</span>
           </div>
-          <div class="captured-row" id="bottom-captured" aria-label="Captured pieces"></div>
+          <div class="player-strip-meta">
+            <div class="captured-row" id="bottom-captured" aria-label="Captured pieces"></div>
+            <div class="player-clock hidden" id="bottom-clock" aria-label="Bottom player clock"></div>
+          </div>
         </div>
       </section>
 
@@ -135,6 +141,16 @@
               <button type="button" class="seg-btn" id="color-btn-2" data-color="w" aria-pressed="false">White (2nd)</button>
             </div>
           </div>
+
+          <div class="control-group" id="clock-group">
+            <span class="control-label">Clock</span>
+            <div class="segmented" role="group" aria-label="Match clock">
+              <button type="button" class="seg-btn active" data-clock="off" aria-pressed="true">Off</button>
+              <button type="button" class="seg-btn" data-clock="3+2" aria-pressed="false">3+2</button>
+              <button type="button" class="seg-btn" data-clock="5+0" aria-pressed="false">5+0</button>
+              <button type="button" class="seg-btn" data-clock="10+5" aria-pressed="false">10+5</button>
+            </div>
+          </div>
         </section>
 
         <section class="history-card" aria-label="Move history">
@@ -178,6 +194,7 @@
   <script src="../history-ui.js"></script>
   <script src="../board-nav.js"></script>
   <script src="../board-drag.js"></script>
+  <script src="../clock.js"></script>
   <script src="engine.js"></script>
   <script src="script.js"></script>
 </body>
