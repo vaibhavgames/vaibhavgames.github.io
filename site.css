@@ -56,6 +56,8 @@ body {
   font-weight: 800;
   font-size: 1.05rem;
   letter-spacing: -0.02em;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .site-brand-dot {
@@ -99,7 +101,33 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 24px 16px 36px;
+  padding: 18px 16px 28px;
+}
+
+@media (max-width: 680px) {
+  .site-nav-inner {
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 12px;
+  }
+
+  .site-links {
+    width: 100%;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 4px 6px;
+  }
+
+  .nav-link {
+    font-size: 0.82rem;
+    padding: 6px 9px;
+    white-space: nowrap;
+  }
+
+  .page-main {
+    padding: 14px 12px 24px;
+  }
 }
 
 .btn {
@@ -1056,4 +1084,107 @@ body {
   background: linear-gradient(135deg, rgba(14, 165, 233, 0.3), rgba(56, 189, 248, 0.22));
   color: #e0f2fe;
   box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.45), 0 2px 6px rgba(2, 6, 23, 0.35);
+}
+
+.engine-level-badge.loading {
+  color: #fde68a;
+  background: rgba(245, 158, 11, 0.16);
+  border-color: rgba(245, 158, 11, 0.4);
+}
+
+/* Outer Board Coordinates (Chess & Arimaa) */
+.board-coords-wrap {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  grid-template-rows: auto 16px;
+  gap: 5px 6px;
+  align-items: stretch;
+}
+
+.board-ranks {
+  grid-column: 1;
+  grid-row: 1;
+  display: grid;
+  grid-template-rows: repeat(8, 1fr);
+  align-items: center;
+  justify-items: center;
+}
+
+.board-coords-wrap .board {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+.board-files {
+  grid-column: 2;
+  grid-row: 2;
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  align-items: center;
+  justify-items: center;
+}
+
+.coord-axis-label {
+  font-size: 0.7rem;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--text-muted);
+  user-select: none;
+}
+
+@media (max-width: 560px) {
+  .board-coords-wrap {
+    grid-template-columns: 13px minmax(0, 1fr);
+    grid-template-rows: auto 13px;
+    gap: 3px 4px;
+  }
+
+  .coord-axis-label {
+    font-size: 0.62rem;
+  }
+}
+
+/* Pointer Drag-and-Drop */
+.piece.movable {
+  touch-action: none;
+}
+
+.piece.dragging-source {
+  opacity: 0.24;
+}
+
+.square.drag-over {
+  box-shadow: inset 0 0 0 3px var(--accent);
+}
+
+.board-drag-ghost {
+  position: fixed;
+  z-index: 120;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transform: translate(-50%, -50%) scale(1.1);
+  filter: drop-shadow(0 10px 18px rgba(2, 6, 23, 0.65));
+}
+
+.board-drag-ghost svg {
+  width: 100%;
+  height: 100%;
+}
+
+/* Inline Move History Export Controls */
+.history-header-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.btn-xs {
+  padding: 3px 7px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  border-radius: 6px;
 }

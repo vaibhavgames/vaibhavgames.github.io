@@ -156,6 +156,7 @@
         turn: game.turn,
         inCheck: false,
         winLine: [],
+        fen: Engine.gameToFen(game),
       },
     ];
 
@@ -176,6 +177,7 @@
         turn: game.turn,
         inCheck: Boolean(game.inCheck),
         winLine: [],
+        fen: Engine.gameToFen(game),
       });
     }
 
@@ -783,11 +785,96 @@
     return `${unit} ${state.index} / ${state.maxIndex}${txt ? ` • ${txt}` : ""}`;
   }
 
+  function formatTagDate(ts) {
+    const d = Number.isFinite(ts) ? new Date(ts) : new Date();
+    const yyyy = String(d.getUTCFullYear()).padStart(4, "0");
+    const mm = String(d.getUTCMonth() + 1).padStart(2, "0");
+    const dd = String(d.getUTCDate()).padStart(2, "0");
+    return `${yyyy}.${mm}.${dd}`;
+  }
+
+  function resolvePlayerNames(entry, whiteCode, blackCode, aiEngineName) {
+    if (entry.mode === "ai") {
+      const diff = entry.difficulty ? ` (Lvl ${entry.difficulty})` : "";
+      const aiLabel = `${aiEngineName}${diff}`;
+      return {
+        first: entry.humanSide === whiteCode ? "You" : aiLabel,
+        second: entry.humanSide === blackCode ? "You" : aiLabel,
+      };
+    }
+    return { first: "Player 1", second: "Player 2" };
+  }
+
+  function resolveResultToken(entry, firstWinSide, secondWinSide) {
+    if (!entry || entry.endReason === "playing") return "*";
+    if (entry.winnerSide === firstWinSide) return "1-0";
+    if (entry.winnerSide === secondWinSide) return "0-1";
+    if (entry.winnerSide === null || entry.winnerSide === undefined) return "1/2-1/2";
+    return "*";
+  }
+
+  function formatNumberedMoves(moves, normalizeMove) {
+    const pairs = [];
+    for (let i = 0; i < moves.length; i += 2) {
+      const num = Math.floor(i / 2) + 1;
+      const m1 = normalizeMove ? normalizeMove(moves[i]) : moves[i];
+      const m2 = moves[i + 1] ? ` ${normalizeMove ? normalizeMove(moves[i + 1]) : moves[i + 1]}` : "";
+      pairs.push(`${num}. ${m1}${m2}`);
+    }
+    return pairs.join(" ");
+  }
+
+  function formatChessPgn(entry) {
+    const e = entry || {};
+    const moves = Array.isArray(e.moves) ? e.moves : [];
+    const players = resolvePlayerNames(e, "w", "b", "Stockfish 19");
+    const result = resolveResultToken(e, "w", "b");
+    const headers = [
+      `[Event "Vaibhav Games Chess"]`,
+      `[Site "https://vaibhavgames.github.io/chess/"]`,
+      `[Date "${formatTagDate(e.endedAt || e.startedAt)}"]`,
+      `[Round "-"]`,
+      `[White "${players.first}"]`,
+      `[Black "${players.second}"]`,
+      `[Result "${result}"]`,
+    ];
+    const movetext = formatNumberedMoves(moves);
+    const body = movetext ? `${movetext} ${result}` : result;
+    return `${headers.join("\n")}\n\n${body}`;
+  }
+
+  function formatDraughtsPdn(entry) {
+    const e = entry || {};
+    const isIntl = e.variant === "international";
+    const moves = Array.isArray(e.moves) ? e.moves : [];
+    const firstSide = isIntl ? "w" : "b";
+    const secondSide = isIntl ? "b" : "w";
+    const aiName = isIntl ? "Scan 3.1" : "Marcher NNUE";
+    const players = resolvePlayerNames(e, "w", "b", aiName);
+    const result = resolveResultToken(e, firstSide, secondSide);
+    const gameType = isIntl ? "20" : "21";
+    const variantLabel = isIntl ? "International 10x10" : "English 8x8";
+    const headers = [
+      `[Event "Vaibhav Games Draughts (${variantLabel})"]`,
+      `[Site "https://vaibhavgames.github.io/draughts/"]`,
+      `[Date "${formatTagDate(e.endedAt || e.startedAt)}"]`,
+      `[White "${players.first}"]`,
+      `[Black "${players.second}"]`,
+      `[GameType "${gameType}"]`,
+      `[Result "${result}"]`,
+    ];
+    const movetext = formatNumberedMoves(moves, (m) => String(m || "").replace(/×/g, "x"));
+    const body = movetext ? `${movetext} ${result}` : result;
+    return `${headers.join("\n")}\n\n${body}`;
+  }
+
   const api = {
     buildReplayTimeline,
     createReplayPlayer,
     mountBoardReplayBar,
     formatReadoutText,
+    formatChessPgn,
+    formatDraughtsPdn,
   };
 
   if (typeof module !== "undefined" && module.exports) {

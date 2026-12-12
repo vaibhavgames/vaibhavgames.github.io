@@ -5,6 +5,7 @@
   const Storage = window.VaibhavStorage || null;
   const HistoryUI = window.VaibhavHistoryUI || null;
   const Replay = window.VaibhavReplay || null;
+  const BoardDrag = window.VaibhavBoardDrag || null;
   const GAME_ID = "draughts";
 
   function normalizeDifficulty(val) {
@@ -59,10 +60,10 @@
     selectedSq: null,
     jumpState: null, // { currentSq, stepIndex, moves }
     isAiThinking: false,
+    isEngineLoading: false,
     aiTimerId: null,
     soundEnabled: initialPrefs.soundEnabled !== false,
     audioCtx: null,
-    dragFrom: null,
     startedAt: Date.now(),
     recorded: false,
     replay: null, // { entry, timeline, player, bar, frame, index }
@@ -76,6 +77,7 @@
   const ruleHintEl = document.getElementById("rule-hint");
   const moveListEl = document.getElementById("move-list");
   const moveCountEl = document.getElementById("move-count");
+  const copyPdnBtn = document.getElementById("copy-pdn-btn");
   const topNameEl = document.getElementById("top-name");
   const bottomNameEl = document.getElementById("bottom-name");
   const topSwatchEl = document.getElementById("top-swatch");
@@ -408,7 +410,12 @@
 
     const turnName = colorName(g.turn);
     if (state.mode === "ai" && g.turn === getAiColor()) {
-      statusEl.textContent = `AI (${turnName}) is thinking...`;
+      if (state.isEngineLoading) {
+        const engName = state.variant === "international" ? "Scan 3.1" : "Marcher NNUE";
+        statusEl.textContent = `Loading ${engName} engine...`;
+      } else {
+        statusEl.textContent = `AI (${turnName}) is thinking...`;
+      }
     } else {
       statusEl.textContent = `${turnName} to move`;
     }
@@ -602,46 +609,10 @@
           pieceWrap.className = classes.join(" ");
 
           pieceWrap.innerHTML = pieceSvg(piece.color, piece.king);
-
-          if (movable) {
-            pieceWrap.draggable = true;
-            pieceWrap.addEventListener("dragstart", (e) => {
-              state.dragFrom = sq;
-              if (!state.jumpState && state.selectedSq !== sq) {
-                state.selectedSq = sq;
-                // Update highlights without destroying the dragged DOM element mid-dragstart.
-                updateTargetHighlights();
-              }
-              if (e.dataTransfer) {
-                e.dataTransfer.effectAllowed = "move";
-                e.dataTransfer.setData("text/plain", String(sq));
-              }
-            });
-            pieceWrap.addEventListener("dragend", () => {
-              state.dragFrom = null;
-            });
-          }
-
           btn.appendChild(pieceWrap);
         }
 
         btn.addEventListener("click", () => onSquareClick(sq));
-        btn.addEventListener("dragover", (e) => {
-          if (state.dragFrom !== null) {
-            e.preventDefault();
-          }
-        });
-        btn.addEventListener("drop", (e) => {
-          e.preventDefault();
-          if (state.dragFrom !== null) {
-            const fromSq = state.dragFrom;
-            state.dragFrom = null;
-            if (fromSq !== sq) {
-              advanceStep(fromSq, sq);
-            }
-          }
-        });
-
         boardEl.appendChild(btn);
       }
     }
@@ -683,8 +654,13 @@
       colorGroup.classList.remove("hidden");
       if (engineLevelBadge) {
         const engName = state.variant === "international" ? "Scan 3.1" : "Marcher NNUE";
-        engineLevelBadge.textContent =
-          state.difficulty === "8" ? `${engName} • Max` : `${engName} • Lvl ${state.difficulty}`;
+        engineLevelBadge.classList.toggle("loading", state.isEngineLoading);
+        if (state.isEngineLoading) {
+          engineLevelBadge.textContent = `${engName} • Loading…`;
+        } else {
+          engineLevelBadge.textContent =
+            state.difficulty === "8" ? `${engName} • Max` : `${engName} • Lvl ${state.difficulty}`;
+        }
       }
     } else {
       difficultyGroup.classList.add("hidden");
@@ -820,7 +796,14 @@
       aiWorker = new Worker("ai-worker.js");
       aiWorker.onmessage = (e) => {
         const m = e.data;
-        if (!m || !m.id) return;
+        if (!m) return;
+        if (m.type === "status") {
+          state.isEngineLoading = m.state === "loading";
+          renderStatus();
+          renderControls();
+          return;
+        }
+        if (!m.id) return;
         const p = aiPending.get(m.id);
         if (!p) return;
         aiPending.delete(m.id);
@@ -829,6 +812,9 @@
       };
       aiWorker.onerror = (err) => {
         aiWorkerFailed = true;
+        state.isEngineLoading = false;
+        renderStatus();
+        renderControls();
         for (const p of aiPending.values()) p.reject(err);
         aiPending.clear();
       };
@@ -1287,6 +1273,60 @@
     savePreferences();
     syncSoundButton();
   });
+
+  if (BoardDrag) {
+    BoardDrag.attachBoardPointerDrag(boardEl, {
+      canDrag: (sq) => {
+        if (!canHumanAct()) return false;
+        if (state.jumpState) return sq === state.jumpState.currentSq;
+        return Engine.getLegalMoves(state.game, sq).length > 0;
+      },
+      onDragStart: (sq) => {
+        if (!state.jumpState && state.selectedSq !== sq) {
+          state.selectedSq = sq;
+          updateTargetHighlights();
+        }
+      },
+      onDrop: (fromSq, toSq) => {
+        if (!advanceStep(fromSq, toSq)) {
+          if (!state.jumpState) clearSelection();
+          renderBoard();
+          return false;
+        }
+        return true;
+      },
+      onDragCancel: () => {
+        if (!state.jumpState) clearSelection();
+        renderBoard();
+      },
+    });
+  }
+
+  if (copyPdnBtn && HistoryUI && Replay) {
+    copyPdnBtn.addEventListener("click", () => {
+      HistoryUI.copyTextWithFeedback(
+        copyPdnBtn,
+        () => {
+          if (state.replay && state.replay.entry) {
+            return Replay.formatDraughtsPdn(state.replay.entry);
+          }
+          const g = state.game;
+          return Replay.formatDraughtsPdn({
+            variant: g.variant,
+            mode: state.mode,
+            difficulty: state.difficulty,
+            humanSide: state.humanColor,
+            winnerSide: g.winner || null,
+            endReason: g.endReason || g.status,
+            moves: g.history.map((h) => h.notation),
+            startedAt: state.startedAt,
+            endedAt: Date.now(),
+          });
+        },
+        "PDN"
+      );
+    });
+  }
 
   if (statsBtn && HistoryUI) {
     statsBtn.addEventListener("click", () => {

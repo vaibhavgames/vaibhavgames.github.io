@@ -5,6 +5,7 @@
   const Storage = window.VaibhavStorage || null;
   const HistoryUI = window.VaibhavHistoryUI || null;
   const Replay = window.VaibhavReplay || null;
+  const BoardDrag = window.VaibhavBoardDrag || null;
   const GAME_ID = "chess";
 
   function normalizeDifficulty(val) {
@@ -82,10 +83,10 @@
     legalMovesForSelected: [],
     pendingPromotion: null, // { from, to, moves }
     isAiThinking: false,
+    isEngineLoading: false,
     aiTimerId: null,
     soundEnabled: initialPrefs.soundEnabled !== false,
     audioCtx: null,
-    dragFrom: null,
     startedAt: Date.now(),
     recorded: false,
     replay: null,
@@ -95,9 +96,13 @@
   const replayMountEl = document.getElementById("replay-mount");
 
   const boardEl = document.getElementById("board");
+  const boardRanksEl = document.getElementById("board-ranks");
+  const boardFilesEl = document.getElementById("board-files");
   const statusEl = document.getElementById("status");
   const moveListEl = document.getElementById("move-list");
   const moveCountEl = document.getElementById("move-count");
+  const copyFenBtn = document.getElementById("copy-fen-btn");
+  const copyPgnBtn = document.getElementById("copy-pgn-btn");
   const topNameEl = document.getElementById("top-name");
   const bottomNameEl = document.getElementById("bottom-name");
   const topSwatchEl = document.getElementById("top-swatch");
@@ -379,9 +384,13 @@
     }
 
     if (state.mode === "ai" && g.turn === getAiColor()) {
-      statusEl.textContent = g.inCheck
-        ? `AI (${turnName}) is in check...`
-        : `AI (${turnName}) is thinking...`;
+      if (state.isEngineLoading) {
+        statusEl.textContent = "Loading Stockfish 19 engine...";
+      } else {
+        statusEl.textContent = g.inCheck
+          ? `AI (${turnName}) is in check...`
+          : `AI (${turnName}) is thinking...`;
+      }
     } else {
       statusEl.textContent = g.inCheck
         ? `${turnName} to move — Check!`
@@ -447,6 +456,48 @@
     moveListEl.scrollTop = moveListEl.scrollHeight;
   }
 
+  function renderBoardCoords() {
+    if (boardRanksEl) {
+      const ranks = [];
+      for (let visualRow = 0; visualRow < 8; visualRow += 1) {
+        const row = state.flipped ? 7 - visualRow : visualRow;
+        ranks.push(`<span class="coord-axis-label">${8 - row}</span>`);
+      }
+      boardRanksEl.innerHTML = ranks.join("");
+    }
+    if (boardFilesEl) {
+      const files = [];
+      for (let visualCol = 0; visualCol < 8; visualCol += 1) {
+        const col = state.flipped ? 7 - visualCol : visualCol;
+        files.push(`<span class="coord-axis-label">${Engine.FILES[col]}</span>`);
+      }
+      boardFilesEl.innerHTML = files.join("");
+    }
+  }
+
+  function updateTargetHighlights() {
+    const r = state.replay;
+    const g = state.game;
+    const lastEntry = !r ? (g.history[g.history.length - 1] || null) : null;
+    const lastFrom = lastEntry ? lastEntry.move.from : -1;
+    const lastTo = lastEntry ? lastEntry.move.to : -1;
+    const legalTargets = new Set(state.legalMovesForSelected.map((m) => m.to));
+
+    boardEl.querySelectorAll(".square").forEach((btn) => {
+      const sq = Number(btn.dataset.square);
+      const piece = g.board[sq];
+      btn.classList.remove("selected", "last-move", "legal-empty", "legal-capture");
+      if (sq === state.selectedSquare) {
+        btn.classList.add("selected");
+      } else if (sq === lastFrom || sq === lastTo) {
+        btn.classList.add("last-move");
+      }
+      if (legalTargets.has(sq)) {
+        btn.classList.add(piece ? "legal-capture" : "legal-empty");
+      }
+    });
+  }
+
   function renderBoard() {
     const r = state.replay;
     const g = state.game;
@@ -460,6 +511,7 @@
     const legalTargets = new Set(state.legalMovesForSelected.map((m) => m.to));
     const humanTurn = canHumanAct();
 
+    renderBoardCoords();
     boardEl.innerHTML = "";
 
     for (let visualRow = 0; visualRow < 8; visualRow += 1) {
@@ -495,58 +547,15 @@
           btn.classList.add(piece ? "legal-capture" : "legal-empty");
         }
 
-        if (visualCol === 0) {
-          const rankSpan = document.createElement("span");
-          rankSpan.className = "coord-rank";
-          rankSpan.textContent = String(8 - row);
-          btn.appendChild(rankSpan);
-        }
-        if (visualRow === 7) {
-          const fileSpan = document.createElement("span");
-          fileSpan.className = "coord-file";
-          fileSpan.textContent = Engine.FILES[col];
-          btn.appendChild(fileSpan);
-        }
-
         if (piece) {
           const pieceWrap = document.createElement("div");
           const movable = humanTurn && piece.color === g.turn;
           pieceWrap.className = `piece${movable ? " movable" : ""}`;
           pieceWrap.innerHTML = pieceSvg(piece.color, piece.type);
-          if (movable) {
-            pieceWrap.draggable = true;
-            pieceWrap.addEventListener("dragstart", (e) => {
-              state.dragFrom = sq;
-              selectSquare(sq);
-              if (e.dataTransfer) {
-                e.dataTransfer.effectAllowed = "move";
-                e.dataTransfer.setData("text/plain", String(sq));
-              }
-            });
-            pieceWrap.addEventListener("dragend", () => {
-              state.dragFrom = null;
-            });
-          }
           btn.appendChild(pieceWrap);
         }
 
         btn.addEventListener("click", () => onSquareClick(sq));
-        btn.addEventListener("dragover", (e) => {
-          if (state.dragFrom !== null) {
-            e.preventDefault();
-          }
-        });
-        btn.addEventListener("drop", (e) => {
-          e.preventDefault();
-          if (state.dragFrom !== null) {
-            const fromSq = state.dragFrom;
-            state.dragFrom = null;
-            if (fromSq !== sq) {
-              attemptMove(fromSq, sq);
-            }
-          }
-        });
-
         boardEl.appendChild(btn);
       }
     }
@@ -565,8 +574,13 @@
       difficultyGroup.classList.remove("hidden");
       colorGroup.classList.remove("hidden");
       if (engineLevelBadge) {
-        engineLevelBadge.textContent =
-          state.difficulty === "8" ? "Stockfish 19 • Max" : `Stockfish 19 • Lvl ${state.difficulty}`;
+        engineLevelBadge.classList.toggle("loading", state.isEngineLoading);
+        if (state.isEngineLoading) {
+          engineLevelBadge.textContent = "Stockfish 19 • Loading…";
+        } else {
+          engineLevelBadge.textContent =
+            state.difficulty === "8" ? "Stockfish 19 • Max" : `Stockfish 19 • Lvl ${state.difficulty}`;
+        }
       }
     } else {
       difficultyGroup.classList.add("hidden");
@@ -621,7 +635,39 @@
     }
 
     promoModal.classList.remove("hidden");
+    const firstBtn = promoChoicesEl.querySelector(".promo-btn");
+    if (firstBtn) firstBtn.focus();
   }
+
+  function closePromotionPicker() {
+    if (!state.pendingPromotion) return;
+    promoModal.classList.add("hidden");
+    state.pendingPromotion = null;
+    clearSelection();
+    renderBoard();
+  }
+
+  document.addEventListener("keydown", (e) => {
+    if (promoModal.classList.contains("hidden") || !state.pendingPromotion) return;
+    if (e.key === "Escape") {
+      e.preventDefault();
+      closePromotionPicker();
+      return;
+    }
+    if (e.key === "Tab") {
+      const btns = Array.from(promoChoicesEl.querySelectorAll(".promo-btn"));
+      if (btns.length === 0) return;
+      const first = btns[0];
+      const last = btns[btns.length - 1];
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    }
+  });
 
   function selectSquare(sq) {
     const piece = state.game.board[sq];
@@ -693,6 +739,9 @@
     if (sfReady && sfWorker) {
       return Promise.resolve(sfWorker);
     }
+    state.isEngineLoading = true;
+    renderStatus();
+    renderControls();
     return new Promise((resolve, reject) => {
       sfWaiters.push({ resolve, reject });
       if (sfWorker) return;
@@ -701,6 +750,8 @@
         sfWorker = new Worker("engines/stockfish-19-lite-single.js");
       } catch (err) {
         sfBootFailed = true;
+        state.isEngineLoading = false;
+        renderControls();
         const waiters = sfWaiters.splice(0);
         waiters.forEach((w) => w.reject(err));
         return;
@@ -717,6 +768,9 @@
         } else if (line === "readyok") {
           if (!sfReady) {
             sfReady = true;
+            state.isEngineLoading = false;
+            renderStatus();
+            renderControls();
             const waiters = sfWaiters.splice(0);
             waiters.forEach((w) => w.resolve(sfWorker));
           }
@@ -732,6 +786,9 @@
 
       sfWorker.onerror = (err) => {
         sfBootFailed = true;
+        state.isEngineLoading = false;
+        renderStatus();
+        renderControls();
         if (sfPendingSearch) {
           const cur = sfPendingSearch;
           sfPendingSearch = null;
@@ -745,6 +802,9 @@
       setTimeout(() => {
         if (!sawUciOk && !sfReady) {
           sfBootFailed = true;
+          state.isEngineLoading = false;
+          renderStatus();
+          renderControls();
           const waiters = sfWaiters.splice(0);
           waiters.forEach((w) => w.reject(new Error("Stockfish init timeout")));
         }
@@ -1038,6 +1098,75 @@
     savePreferences();
     syncSoundButton();
   });
+
+  if (BoardDrag) {
+    BoardDrag.attachBoardPointerDrag(boardEl, {
+      canDrag: (sq) => {
+        if (!canHumanAct()) return false;
+        const p = state.game.board[sq];
+        return Boolean(p && p.color === state.game.turn);
+      },
+      onDragStart: (sq) => {
+        const p = state.game.board[sq];
+        if (!p || p.color !== state.game.turn) return;
+        state.selectedSquare = sq;
+        state.legalMovesForSelected = Engine.getLegalMoves(state.game, sq);
+        updateTargetHighlights();
+      },
+      onDrop: (fromSq, toSq) => {
+        if (!attemptMove(fromSq, toSq)) {
+          clearSelection();
+          renderBoard();
+          return false;
+        }
+        return true;
+      },
+      onDragCancel: () => {
+        clearSelection();
+        renderBoard();
+      },
+    });
+  }
+
+  if (copyFenBtn && HistoryUI) {
+    copyFenBtn.addEventListener("click", () => {
+      HistoryUI.copyTextWithFeedback(
+        copyFenBtn,
+        () => {
+          if (state.replay && state.replay.frame && state.replay.frame.fen) {
+            return state.replay.frame.fen;
+          }
+          return Engine.gameToFen(state.game);
+        },
+        "FEN"
+      );
+    });
+  }
+
+  if (copyPgnBtn && HistoryUI && Replay) {
+    copyPgnBtn.addEventListener("click", () => {
+      HistoryUI.copyTextWithFeedback(
+        copyPgnBtn,
+        () => {
+          if (state.replay && state.replay.entry) {
+            return Replay.formatChessPgn(state.replay.entry);
+          }
+          const g = state.game;
+          return Replay.formatChessPgn({
+            mode: state.mode,
+            difficulty: state.difficulty,
+            humanSide: state.humanColor,
+            winnerSide: g.winner || null,
+            endReason: g.status === "resigned" ? "resignation" : g.status,
+            moves: g.history.map((h) => h.san),
+            startedAt: state.startedAt,
+            endedAt: Date.now(),
+          });
+        },
+        "PGN"
+      );
+    });
+  }
 
   if (statsBtn && HistoryUI) {
     statsBtn.addEventListener("click", () => {

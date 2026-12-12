@@ -18,6 +18,9 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
+  width: 100%;
+  max-width: min(100%, 580px, 68vh);
+  justify-self: center;
 }
 
 .player-strip {
@@ -456,5 +459,9 @@
   .draughts-layout {
     grid-template-columns: 1fr;
     max-width: 520px;
+  }
+
+  .board-panel {
+    max-width: 100%;
   }
 }

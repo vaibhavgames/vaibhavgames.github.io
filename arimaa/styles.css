@@ -24,6 +24,9 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
+  width: 100%;
+  max-width: min(100%, 580px, 68vh);
+  justify-self: center;
 }
 
 .player-strip {
@@ -235,8 +238,8 @@
 }
 
 .piece-token {
-  width: 82%;
-  height: 82%;
+  width: 78%;
+  height: 78%;
   border-radius: 50%;
   position: relative;
   z-index: 3;
@@ -330,11 +333,11 @@
   backdrop-filter: blur(12px);
   border: 1px solid var(--border);
   border-radius: 20px;
-  padding: 20px;
+  padding: 15px 16px;
   box-shadow: 0 24px 60px rgba(2, 6, 23, 0.55);
   display: flex;
   flex-direction: column;
-  gap: 13px;
+  gap: 9px;
 }
 
 .sidebar-header {
@@ -350,12 +353,12 @@
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: #fbbf24;
-  margin-bottom: 2px;
+  margin-bottom: 1px;
 }
 
 .sidebar-header h1 {
   margin: 0;
-  font-size: 1.55rem;
+  font-size: 1.4rem;
   font-weight: 800;
   letter-spacing: -0.02em;
 }
@@ -379,9 +382,9 @@
 
 .status-bar {
   text-align: center;
-  font-size: 0.92rem;
+  font-size: 0.88rem;
   font-weight: 700;
-  padding: 10px 12px;
+  padding: 8px 10px;
   border-radius: 12px;
   background: rgba(15, 23, 42, 0.55);
   border: 1px solid var(--border);
@@ -397,7 +400,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 9px 12px;
+  padding: 7px 10px;
   border-radius: 12px;
   background: rgba(15, 23, 42, 0.45);
   border: 1px solid var(--border);
@@ -440,10 +443,10 @@
   background: rgba(15, 23, 42, 0.5);
   border: 1px solid rgba(251, 191, 36, 0.35);
   border-radius: var(--radius);
-  padding: 12px;
+  padding: 10px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
 }
 
 .setup-hint {
@@ -477,11 +480,11 @@
 .controls {
   display: flex;
   flex-direction: column;
-  gap: 9px;
+  gap: 7px;
   background: rgba(15, 23, 42, 0.45);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  padding: 12px;
+  padding: 10px;
 }
 
 .control-group {
@@ -526,10 +529,10 @@
   background: rgba(15, 23, 42, 0.45);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  padding: 12px;
+  padding: 10px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
 }
 
 .history-header {
@@ -549,7 +552,7 @@
   margin: 0;
   padding: 0;
   list-style: none;
-  max-height: 135px;
+  max-height: 100px;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
@@ -581,7 +584,7 @@
   background: rgba(15, 23, 42, 0.45);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  padding: 10px 12px;
+  padding: 8px 10px;
   font-size: 0.78rem;
   color: var(--text-muted);
 }
@@ -604,7 +607,12 @@
 .actions {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 10px;
+  gap: 8px;
+}
+
+.actions .btn {
+  padding: 9px 12px;
+  font-size: 0.88rem;
 }
 
 .action-wide {
@@ -621,5 +629,9 @@
   .arimaa-layout {
     grid-template-columns: 1fr;
     max-width: 520px;
+  }
+
+  .board-panel {
+    max-width: 100%;
   }
 }

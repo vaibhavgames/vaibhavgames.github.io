@@ -9,6 +9,18 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Games">
   <title>Draughts | Vaibhav Games</title>
+  <meta name="description" content="Play English 8x8 and International 10x10 Draughts online against Marcher NNUE and Scan 3.1 WebAssembly AI engines (Levels 1-8) or local 2-player mode.">
+  <link rel="canonical" href="https://vaibhavgames.github.io/draughts/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Vaibhav Games">
+  <meta property="og:title" content="Draughts | Vaibhav Games">
+  <meta property="og:description" content="English 8x8 and International 10x10 Draughts powered by Marcher NNUE and Scan 3.1 WASM engines (Levels 1-8) with PDN export.">
+  <meta property="og:url" content="https://vaibhavgames.github.io/draughts/">
+  <meta property="og:image" content="https://vaibhavgames.github.io/icons/icon-512.png">
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="Draughts | Vaibhav Games">
+  <meta name="twitter:description" content="Play 8x8 and 10x10 Draughts online vs Marcher NNUE &amp; Scan 3.1 AI.">
+  <meta name="twitter:image" content="https://vaibhavgames.github.io/icons/icon-512.png">
   <link rel="manifest" href="../manifest.webmanifest">
   <link rel="icon" type="image/svg+xml" href="../icons/icon.svg">
   <link rel="icon" type="image/png" sizes="192x192" href="../icons/icon-192.png">
@@ -128,7 +140,10 @@
         <section class="history-card" aria-label="Move history">
           <div class="history-header">
             <span>Move History</span>
-            <span class="history-count" id="move-count">0 moves</span>
+            <div class="history-header-right">
+              <button type="button" id="copy-pdn-btn" class="btn btn-secondary btn-xs" title="Copy game PDN">PDN</button>
+              <span class="history-count" id="move-count">0 moves</span>
+            </div>
           </div>
           <ol class="move-list" id="move-list"></ol>
         </section>
@@ -161,6 +176,7 @@
   <script src="../storage.js"></script>
   <script src="../replay.js"></script>
   <script src="../history-ui.js"></script>
+  <script src="../board-drag.js"></script>
   <script src="engine.js"></script>
   <script src="script.js"></script>
 </body>

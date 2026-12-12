@@ -69,6 +69,14 @@ python -m http.server 8000
 
 Then visit `http://localhost:8000`.
 
+## Testing
+
+Run the zero-dependency engine, replay, and storage unit tests with Node.js:
+
+```bash
+node --test tests/*.test.js
+```
+
 ## License
 
 This project is licensed under the [MIT License](LICENSE).

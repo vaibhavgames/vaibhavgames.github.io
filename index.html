@@ -9,6 +9,18 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Games">
   <title>Vaibhav Games | Browser Arcade</title>
+  <meta name="description" content="Play classic strategy board games in your browser: Arimaa (bot_sharp), Chess (Stockfish 19), 8x8 &amp; 10x10 Draughts (Marcher NNUE &amp; Scan 3.1), and Tic-Tac-Toe. Local 2-player &amp; offline PWA.">
+  <link rel="canonical" href="https://vaibhavgames.github.io/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Vaibhav Games">
+  <meta property="og:title" content="Vaibhav Games | Classic Browser Strategy Arcade">
+  <meta property="og:description" content="Play Arimaa, Chess, Draughts, and Tic-Tac-Toe against WebAssembly AI engines or locally with a friend directly in your browser.">
+  <meta property="og:url" content="https://vaibhavgames.github.io/">
+  <meta property="og:image" content="https://vaibhavgames.github.io/icons/icon-512.png">
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="Vaibhav Games | Classic Browser Strategy Arcade">
+  <meta name="twitter:description" content="Play Arimaa, Chess, Draughts, and Tic-Tac-Toe against WebAssembly AI engines or locally with a friend.">
+  <meta name="twitter:image" content="https://vaibhavgames.github.io/icons/icon-512.png">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" type="image/svg+xml" href="icons/icon.svg">
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
@@ -67,8 +79,14 @@
 
     .games-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+      grid-template-columns: 1fr;
       gap: 18px;
+    }
+
+    @media (min-width: 640px) {
+      .games-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
     }
 
     .game-card {

@@ -10,6 +10,7 @@ function ensureSharp() {
   if (sharpModule) return Promise.resolve(sharpModule);
   if (bootPromise) return bootPromise;
   bootPromise = (async () => {
+    postMessage({ type: "status", engine: "sharp", state: "loading" });
     importScripts("engines/sharp.js");
     sharpModule = await createArimaaSharp({
       locateFile: (file) => "engines/" + file,
@@ -31,6 +32,7 @@ function ensureSharp() {
       "number",
       "number",
     ]);
+    postMessage({ type: "status", engine: "sharp", state: "ready" });
     return sharpModule;
   })();
   return bootPromise;

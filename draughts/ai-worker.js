@@ -28,11 +28,13 @@ function ensureMarcher() {
   if (marcherModule) return Promise.resolve(marcherModule);
   if (marcherBootPromise) return marcherBootPromise;
   marcherBootPromise = (async () => {
+    postMessage({ type: "status", engine: "marcher", state: "loading" });
     const useSimd = simdSupported();
     importScripts(useSimd ? "engines/marcher.js" : "engines/marcher-scalar.js");
     marcherModule = await createMarcher({
       locateFile: (file) => "engines/" + file,
     });
+    postMessage({ type: "status", engine: "marcher", state: "ready" });
     return marcherModule;
   })();
   return marcherBootPromise;
@@ -42,6 +44,7 @@ function ensureScan() {
   if (scanModule && scanCmd) return Promise.resolve(scanModule);
   if (scanBootPromise) return scanBootPromise;
   scanBootPromise = (async () => {
+    postMessage({ type: "status", engine: "scan", state: "loading" });
     importScripts("engines/scan.js");
     scanModule = await createScan({
       locateFile: (file) => "engines/" + file,
@@ -58,6 +61,7 @@ function ensureScan() {
     scanCmd("set-param name=eval value=pst");
     scanCmd("set-param name=tt-size value=20");
     scanCmd("init");
+    postMessage({ type: "status", engine: "scan", state: "ready" });
     return scanModule;
   })();
   return scanBootPromise;

@@ -226,6 +226,54 @@
     return `<ol class="detail-moves-ol">${rows.join("")}</ol>`;
   }
 
+  async function copyText(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(text);
+      return;
+    }
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.setAttribute("readonly", "");
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand("copy");
+    ta.remove();
+  }
+
+  async function copyTextWithFeedback(btn, textOrFn, defaultLabel) {
+    if (!btn) return;
+    const baseLabel = defaultLabel || btn.dataset.baseLabel || btn.textContent;
+    btn.dataset.baseLabel = baseLabel;
+    try {
+      const text = typeof textOrFn === "function" ? textOrFn() : textOrFn;
+      await copyText(String(text ?? ""));
+      btn.textContent = "Copied!";
+    } catch {
+      btn.textContent = "Copy failed";
+    }
+    clearTimeout(btn._copyFeedbackTimer);
+    btn._copyFeedbackTimer = setTimeout(() => {
+      if (btn.isConnected) btn.textContent = baseLabel;
+    }, 1500);
+  }
+
+  function getFocusableInModal(modalEl) {
+    if (!modalEl) return [];
+    const selector = [
+      "a[href]",
+      "button:not(:disabled)",
+      "input:not(:disabled)",
+      "select:not(:disabled)",
+      "textarea:not(:disabled)",
+      '[tabindex]:not([tabindex="-1"])',
+    ].join(", ");
+    return Array.from(modalEl.querySelectorAll(selector)).filter(
+      (el) => el.offsetParent !== null || el === document.activeElement
+    );
+  }
+
   function triggerJsonDownload(filename, text) {
     const blob = new Blob([text], { type: "application/json" });
     const url = URL.createObjectURL(blob);
@@ -284,6 +332,23 @@
         closeModal();
         return;
       }
+      if (e.key === "Tab") {
+        const modalEl = document.getElementById("vh-stats-modal");
+        const focusables = getFocusableInModal(modalEl);
+        if (focusables.length === 0) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (e.shiftKey) {
+          if (document.activeElement === first || !modalEl.contains(document.activeElement)) {
+            e.preventDefault();
+            last.focus();
+          }
+        } else if (document.activeElement === last || !modalEl.contains(document.activeElement)) {
+          e.preventDefault();
+          first.focus();
+        }
+        return;
+      }
       if (!modalState.replayPlayer || modalState.tab !== "history" || !modalState.selectedEntryId) {
         return;
       }
@@ -320,6 +385,7 @@
     onUpdate: null,
     onReplayOnBoard: null,
     replayPlayer: null,
+    previousFocusEl: null,
   };
 
   function stopModalReplay() {
@@ -336,6 +402,11 @@
       backdrop.classList.add("hidden");
     }
     modalState.confirmReset = false;
+    const prev = modalState.previousFocusEl;
+    modalState.previousFocusEl = null;
+    if (prev && prev.isConnected && typeof prev.focus === "function") {
+      prev.focus();
+    }
   }
 
   function renderModalContent() {
@@ -491,6 +562,16 @@
       const fullBoardBtnHtml = canReplay
         ? `<button type="button" class="btn btn-primary btn-sm" id="vh-full-board-replay-btn">Replay on Board</button>`
         : "";
+      const notationBtnsHtml =
+        entry.game === "chess" && Replay
+          ? `<button type="button" class="btn btn-secondary btn-sm" id="vh-copy-pgn-btn">Copy PGN</button>${
+              timeline && timeline.ok && timeline.frames.length > 0
+                ? `<button type="button" class="btn btn-secondary btn-sm" id="vh-copy-fen-btn">Copy FEN</button>`
+                : ""
+            }`
+          : entry.game === "draughts" && Replay
+            ? `<button type="button" class="btn btn-secondary btn-sm" id="vh-copy-pdn-btn">Copy PDN</button>`
+            : "";
 
       bodyEl.innerHTML = `
         <div class="game-detail-card">
@@ -513,6 +594,7 @@
             <div class="detail-moves-actions">
               ${fullBoardBtnHtml}
               <button type="button" class="btn btn-secondary btn-sm" id="vh-copy-moves-btn">Copy Moves</button>
+              ${notationBtnsHtml}
               <button type="button" class="btn btn-danger btn-sm" id="vh-delete-entry-btn">Delete</button>
             </div>
           </div>
@@ -608,27 +690,41 @@
       });
 
       const copyBtn = document.getElementById("vh-copy-moves-btn");
-      copyBtn.addEventListener("click", async () => {
+      copyBtn.addEventListener("click", () => {
         const text = `${meta.name} — ${entry.resultLabel}\n${modeBadgeText(entry)}\n\n${formatMovesText(entry)}`;
-        try {
-          if (navigator.clipboard && navigator.clipboard.writeText) {
-            await navigator.clipboard.writeText(text);
-          } else {
-            const ta = document.createElement("textarea");
-            ta.value = text;
-            document.body.appendChild(ta);
-            ta.select();
-            document.execCommand("copy");
-            ta.remove();
-          }
-          copyBtn.textContent = "Copied!";
-          setTimeout(() => {
-            if (copyBtn.isConnected) copyBtn.textContent = "Copy Moves";
-          }, 1500);
-        } catch {
-          copyBtn.textContent = "Copy failed";
-        }
+        copyTextWithFeedback(copyBtn, text, "Copy Moves");
       });
+
+      const copyPgnBtn = document.getElementById("vh-copy-pgn-btn");
+      if (copyPgnBtn && Replay) {
+        copyPgnBtn.addEventListener("click", () => {
+          copyTextWithFeedback(copyPgnBtn, () => Replay.formatChessPgn(entry), "Copy PGN");
+        });
+      }
+
+      const copyFenBtn = document.getElementById("vh-copy-fen-btn");
+      if (copyFenBtn && timeline && timeline.ok) {
+        copyFenBtn.addEventListener("click", () => {
+          copyTextWithFeedback(
+            copyFenBtn,
+            () => {
+              const idx = modalState.replayPlayer
+                ? modalState.replayPlayer.getIndex()
+                : timeline.frames.length - 1;
+              const frame = timeline.frames[idx] || timeline.frames[timeline.frames.length - 1];
+              return (frame && frame.fen) || "";
+            },
+            "Copy FEN"
+          );
+        });
+      }
+
+      const copyPdnBtn = document.getElementById("vh-copy-pdn-btn");
+      if (copyPdnBtn && Replay) {
+        copyPdnBtn.addEventListener("click", () => {
+          copyTextWithFeedback(copyPdnBtn, () => Replay.formatDraughtsPdn(entry), "Copy PDN");
+        });
+      }
 
       document.getElementById("vh-delete-entry-btn").addEventListener("click", () => {
         Storage.deleteHistoryEntry(gameId, entry.id);
@@ -720,6 +816,8 @@
     if (!Storage) return;
     stopModalReplay();
     const backdrop = ensureModalRoot();
+    const wasHidden = backdrop.classList.contains("hidden");
+    const prevFocus = wasHidden ? document.activeElement : modalState.previousFocusEl;
     modalState = {
       gameId,
       tab: options.initialTab || "stats",
@@ -729,6 +827,7 @@
       onUpdate: options.onUpdate || null,
       onReplayOnBoard: options.onReplayOnBoard || null,
       replayPlayer: null,
+      previousFocusEl: prevFocus || null,
     };
 
     const tabsEl = document.getElementById("vh-stats-tabs");
@@ -754,6 +853,7 @@
 
     let confirmClearAll = false;
     let statusNote = "";
+    let offlineStatus = { checked: false, supported: Boolean(root.VaibhavPWA), ready: false, caching: false, progress: "" };
 
     function renderHub() {
       const allStats = Storage.getAllStats();
@@ -825,6 +925,19 @@
               <p>Saved locally on this device — resume active games anytime or inspect past moves.</p>
             </div>
             <div class="hub-data-actions">
+              ${
+                offlineStatus.supported
+                  ? `<button type="button" class="btn btn-secondary btn-sm" id="hub-offline-btn" ${
+                      offlineStatus.ready || offlineStatus.caching ? "disabled" : ""
+                    }>${
+                      offlineStatus.caching
+                        ? escapeHtml(offlineStatus.progress || "Caching AI...")
+                        : offlineStatus.ready
+                          ? "Offline AI Ready ✓"
+                          : "Download Offline AI"
+                    }</button>`
+                  : ""
+              }
               <button type="button" class="btn btn-secondary btn-sm" id="hub-export-btn">Export JSON</button>
               <label class="btn btn-secondary btn-sm hub-import-label" for="hub-import-input">Import JSON</label>
               <input type="file" id="hub-import-input" accept=".json,application/json" class="sr-only">
@@ -872,6 +985,29 @@
           <div class="saved-games-list hub-recent-list">${recentHtml}</div>
         </div>
       `;
+
+      const offlineBtn = document.getElementById("hub-offline-btn");
+      if (offlineBtn && root.VaibhavPWA) {
+        offlineBtn.addEventListener("click", async () => {
+          if (offlineStatus.caching || offlineStatus.ready) return;
+          offlineStatus.caching = true;
+          offlineStatus.progress = "Caching AI...";
+          renderHub();
+          const res = await root.VaibhavPWA.cacheOfflineEngines((done, total) => {
+            offlineStatus.progress = `Caching AI (${done}/${total})...`;
+            const btn = document.getElementById("hub-offline-btn");
+            if (btn) btn.textContent = offlineStatus.progress;
+          });
+          offlineStatus.caching = false;
+          if (res && res.ok) {
+            offlineStatus.ready = true;
+            statusNote = "All WebAssembly AI engines cached for offline play!";
+          } else {
+            statusNote = (res && res.error) || "Could not cache offline engines.";
+          }
+          renderHub();
+        });
+      }
 
       document.getElementById("hub-export-btn").addEventListener("click", () => {
         const dateStr = new Date().toISOString().slice(0, 10);
@@ -929,6 +1065,16 @@
     }
 
     renderHub();
+
+    if (root.VaibhavPWA && typeof root.VaibhavPWA.checkOfflineEngines === "function") {
+      root.VaibhavPWA.checkOfflineEngines().then((res) => {
+        if (res && res.supported !== false) {
+          offlineStatus.checked = true;
+          offlineStatus.ready = Boolean(res.ready);
+          renderHub();
+        }
+      }).catch(() => {});
+    }
   }
 
   root.VaibhavHistoryUI = {
@@ -937,5 +1083,6 @@
     formatDuration,
     formatDate,
     formatMovesText,
+    copyTextWithFeedback,
   };
 })(typeof window !== "undefined" ? window : globalThis);

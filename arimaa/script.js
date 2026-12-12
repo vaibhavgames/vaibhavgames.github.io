@@ -67,6 +67,7 @@
     pushSourceSq: null,
     pushEnemySq: null,
     isAiThinking: false,
+    isEngineLoading: false,
     aiTimerIds: [],
     soundEnabled: initialPrefs.soundEnabled !== false,
     audioCtx: null,
@@ -79,6 +80,8 @@
   const replayMountEl = document.getElementById("replay-mount");
 
   const boardEl = document.getElementById("board");
+  const boardRanksEl = document.getElementById("board-ranks");
+  const boardFilesEl = document.getElementById("board-files");
   const statusEl = document.getElementById("status");
   const stepsBarEl = document.getElementById("steps-bar");
   const stepPipsEl = document.getElementById("step-pips");
@@ -349,7 +352,10 @@
 
     if (g.phase === "setup") {
       const sideName = g.setupTurn === "g" ? "Gold" : "Silver";
-      statusEl.textContent = `Setup: Arrange ${sideName} pieces`;
+      statusEl.textContent =
+        state.isEngineLoading && state.mode === "ai" && g.setupTurn === getAiColor()
+          ? "Loading bot_sharp engine..."
+          : `Setup: Arrange ${sideName} pieces`;
       setupPanelEl.classList.remove("hidden");
       turnActionsEl.classList.add("hidden");
       stepsBarEl.classList.add("hidden");
@@ -362,7 +368,9 @@
 
     const turnName = g.turn === "g" ? "Gold" : "Silver";
     if (state.mode === "ai" && g.turn === getAiColor()) {
-      statusEl.textContent = `AI (${turnName}) is moving...`;
+      statusEl.textContent = state.isEngineLoading
+        ? "Loading bot_sharp engine..."
+        : `AI (${turnName}) is moving...`;
     } else if (state.pushEnemySq !== null) {
       statusEl.textContent = `${turnName}: Choose push destination`;
     } else if (g.lastStepPull) {
@@ -426,6 +434,25 @@
     moveListEl.scrollTop = moveListEl.scrollHeight;
   }
 
+  function renderBoardCoords() {
+    if (boardRanksEl) {
+      const ranks = [];
+      for (let visualRow = 0; visualRow < 8; visualRow += 1) {
+        const row = state.flipped ? 7 - visualRow : visualRow;
+        ranks.push(`<span class="coord-axis-label">${8 - row}</span>`);
+      }
+      boardRanksEl.innerHTML = ranks.join("");
+    }
+    if (boardFilesEl) {
+      const files = [];
+      for (let visualCol = 0; visualCol < 8; visualCol += 1) {
+        const col = state.flipped ? 7 - visualCol : visualCol;
+        files.push(`<span class="coord-axis-label">${Engine.FILES[col]}</span>`);
+      }
+      boardFilesEl.innerHTML = files.join("");
+    }
+  }
+
   function renderBoard() {
     const r = state.replay;
     const g = state.game;
@@ -433,6 +460,8 @@
     const isPlayingPhase = r ? true : g.phase === "playing";
     const hiSet = new Set(r && r.frame ? r.frame.highlightSquares : []);
     const humanReady = canHumanInteract();
+
+    renderBoardCoords();
 
     const stepTargets = new Set();
     const pushableEnemies = new Set();
@@ -508,19 +537,6 @@
           btn.classList.add("pullable-enemy");
         }
 
-        if (visualCol === 0) {
-          const rankSpan = document.createElement("span");
-          rankSpan.className = "coord-rank";
-          rankSpan.textContent = String(8 - row);
-          btn.appendChild(rankSpan);
-        }
-        if (visualRow === 7) {
-          const fileSpan = document.createElement("span");
-          fileSpan.className = "coord-file";
-          fileSpan.textContent = Engine.FILES[col];
-          btn.appendChild(fileSpan);
-        }
-
         if (piece) {
           const frozen = isPlayingPhase && Engine.isFrozen(board, sq);
           const token = document.createElement("div");
@@ -582,8 +598,13 @@
       difficultyGroup.classList.remove("hidden");
       colorGroup.classList.remove("hidden");
       if (engineLevelBadge) {
-        engineLevelBadge.textContent =
-          state.difficulty === "8" ? "bot_sharp • Max" : `bot_sharp • Lvl ${state.difficulty}`;
+        engineLevelBadge.classList.toggle("loading", state.isEngineLoading);
+        if (state.isEngineLoading) {
+          engineLevelBadge.textContent = "bot_sharp • Loading…";
+        } else {
+          engineLevelBadge.textContent =
+            state.difficulty === "8" ? "bot_sharp • Max" : `bot_sharp • Lvl ${state.difficulty}`;
+        }
       }
     } else {
       difficultyGroup.classList.add("hidden");
@@ -749,7 +770,14 @@
       aiWorker = new Worker("ai-worker.js");
       aiWorker.onmessage = (e) => {
         const m = e.data;
-        if (!m || !m.id) return;
+        if (!m) return;
+        if (m.type === "status") {
+          state.isEngineLoading = m.state === "loading";
+          renderStatusAndSteps();
+          renderControls();
+          return;
+        }
+        if (!m.id) return;
         const p = aiPending.get(m.id);
         if (!p) return;
         aiPending.delete(m.id);
@@ -758,6 +786,9 @@
       };
       aiWorker.onerror = (err) => {
         aiWorkerFailed = true;
+        state.isEngineLoading = false;
+        renderStatusAndSteps();
+        renderControls();
         for (const p of aiPending.values()) p.reject(err);
         aiPending.clear();
       };
