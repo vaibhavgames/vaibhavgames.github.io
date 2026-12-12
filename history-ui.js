@@ -609,7 +609,7 @@
 
       let variantHtml = "";
       if (gameId === "draughts") {
-        const vRows = ["english", "international"]
+        const vRows = ["international"]
           .map((v) => {
             const b = stats.byVariant[v] || {
               played: 0,
@@ -622,7 +622,7 @@
               p2Wins: 0,
               pvpDraws: 0,
             };
-            const label = v === "english" ? "English 8×8" : "International 10×10";
+            const label = "International 10×10";
             const aiPart = `${b.wins}W / ${b.losses}L / ${b.draws}D`;
             const metrics = b.pvpPlayed > 0
               ? `${b.played} played • AI ${aiPart} • 2P ${b.p1Wins} P1 / ${b.p2Wins} P2 / ${b.pvpDraws}D`

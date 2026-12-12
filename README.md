@@ -17,9 +17,9 @@ Standard 8×8 chess with full ruleset support.
 - **Features:** Legal move hints, castling, en passant, pawn promotion dialog, captured pieces display, move history, undo, board flip, and toggleable sound effects
 
 ### [Draughts](draughts/)
-Classic English (8×8) and International (10×10) draughts.
-- **Rulesets:** English 8×8 (12 pieces/side, single-step kings) and International 10×10 (20 pieces/side, flying kings, backward man captures, majority capture)
-- **Modes:** vs AI (`Levels 1–8`, powered by Marcher NNUE WASM for 8×8 and Scan 3.1 WASM for 10×10, with JS fallback) or local 2-player
+Classic International (10×10) draughts.
+- **Ruleset:** International 10×10 (20 pieces/side, flying kings, backward man captures, majority capture)
+- **Modes:** vs AI (`Levels 1–8`, powered by Scan 3.1 WASM with JS fallback) or local 2-player
 - **Features:** Mandatory capture & multi-jump step-by-step guidance, drag-and-drop or click-to-move, PDN square numbering, captured pieces display, move history, undo, board flip, and toggleable sound effects
 
 ### [Tic-Tac-Toe](tic-tac-toe/)

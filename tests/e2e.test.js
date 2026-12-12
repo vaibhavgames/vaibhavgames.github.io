@@ -392,21 +392,12 @@ test("Browser E2E: Hub lazy-loading, global sound sync, WASM AIs, clocks, Arimaa
     await browser.evaluate('document.querySelector(\'[aria-label^="e4,"]\').click()');
     await browser.waitFor('document.getElementById("move-count").textContent === "2 moves"', 20000, "Stockfish WASM move");
 
-    // 4. Draughts: English 8x8 Marcher NNUE + 3+2 clock + International 10x10 Scan 3.1.
+    // 4. Draughts: International 10x10 Scan 3.1 + 3+2 clock.
     await browser.goto(`${srv.baseUrl}/draughts/`);
+    assert.equal(await browser.evaluate('document.querySelectorAll("#board .square").length'), 100);
     await browser.evaluate('document.querySelector(\'[data-clock="3+2"]\').click()');
     assert.equal(await browser.evaluate('document.getElementById("bottom-clock").textContent'), "03:00");
 
-    await browser.evaluate(`(() => {
-      const movable = Array.from(document.querySelectorAll("#board .square")).find((sq) => sq.querySelector(".piece.movable"));
-      movable.click();
-      const target = document.querySelector("#board .square.legal-empty, #board .square.legal-jump");
-      target.click();
-    })()`);
-    await browser.waitFor('document.getElementById("move-count").textContent === "2 moves"', 20000, "Marcher WASM move");
-
-    await browser.evaluate('document.querySelector(\'[data-variant="international"]\').click()');
-    assert.equal(await browser.evaluate('document.querySelectorAll("#board .square").length'), 100);
     await browser.evaluate(`(() => {
       const movable = Array.from(document.querySelectorAll("#board .square")).find((sq) => sq.querySelector(".piece.movable"));
       movable.click();
@@ -465,7 +456,7 @@ test("Browser E2E: Hub lazy-loading, global sound sync, WASM AIs, clocks, Arimaa
     await browser.goto(`${srv.baseUrl}/`);
     const swInfo = await browser.evaluate(`(async () => {
       const reg = await navigator.serviceWorker.ready;
-      const cache = await caches.open("vaibhav-games-v12");
+      const cache = await caches.open("vaibhav-games-v13");
       const chessEngineResp = await cache.match(new URL("chess/engine.js", location.href).href);
       const chessEngineText = chessEngineResp ? await chessEngineResp.text() : "";
       return {
@@ -473,7 +464,7 @@ test("Browser E2E: Hub lazy-loading, global sound sync, WASM AIs, clocks, Arimaa
         hasPieceNames: chessEngineText.includes("PIECE_NAMES"),
       };
     })()`);
-    assert.equal(swInfo.hasActive, true, "Service Worker vaibhav-games-v12 should activate cleanly");
+    assert.equal(swInfo.hasActive, true, "Service Worker vaibhav-games-v13 should activate cleanly");
     assert.equal(swInfo.hasPieceNames, true, "Precached chess/engine.js should match current deploy");
 
     // Populate Stockfish into engine cache via Download Offline AI or Chess visit, then verify cache-first reload.

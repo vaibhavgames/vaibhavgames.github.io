@@ -2,18 +2,6 @@
   "use strict";
 
   const VARIANTS = {
-    english: {
-      id: "english",
-      label: "English (8×8)",
-      size: 8,
-      rowsPerSide: 3,
-      firstTurn: "b",
-      flyingKing: false,
-      manBackwardCapture: false,
-      majorityCapture: false,
-      crownStopsJump: true,
-      noProgressLimit: 80,
-    },
     international: {
       id: "international",
       label: "International (10×10)",
@@ -36,7 +24,7 @@
   ];
 
   function getVariantConfig(variantId) {
-    return VARIANTS[variantId] || VARIANTS.english;
+    return VARIANTS[variantId] || VARIANTS.international;
   }
 
   function opponent(color) {
@@ -64,7 +52,6 @@
   }
 
   function forwardDelta(color, variantId) {
-    // In English 8x8, Black ("b") starts at the bottom moving up (-1), White ("w") at top moving down (+1).
     // In International 10x10, White ("w") starts at the bottom moving up (-1), Black ("b") at top moving down (+1).
     const firstTurn = getVariantConfig(variantId).firstTurn;
     return color === firstTurn ? -1 : 1;
@@ -107,7 +94,7 @@
     return out;
   }
 
-  function createGame(variantId = "english") {
+  function createGame(variantId = "international") {
     const cfg = getVariantConfig(variantId);
     const game = {
       variant: cfg.id,
@@ -126,81 +113,6 @@
     const key = positionKey(game);
     game.positionCounts.set(key, 1);
     return game;
-  }
-
-  function findEnglishCapturesFrom(game, startSq, piece) {
-    const size = game.config.size;
-    const fDr = forwardDelta(piece.color, game.variant);
-    const promoRow = promotionRow(piece.color, game.variant);
-    const results = [];
-
-    // Temporarily vacate startSq so a king can loop back onto its own starting square.
-    game.board[startSq] = null;
-
-    function dfs(curSq, isKing, capturedSet, path, captures) {
-      const { row, col } = squareToCoords(curSq, size);
-      const dirs = isKing
-        ? ALL_DIRS
-        : [
-            [fDr, -1],
-            [fDr, 1],
-          ];
-      let extended = false;
-
-      for (const [dr, dc] of dirs) {
-        const midRow = row + dr;
-        const midCol = col + dc;
-        const landRow = row + 2 * dr;
-        const landCol = col + 2 * dc;
-
-        if (!inBounds(landRow, landCol, size)) continue;
-
-        const midSq = coordsToSquare(midRow, midCol, size);
-        const midPiece = game.board[midSq];
-        if (!midPiece || midPiece.color === piece.color || capturedSet.has(midSq)) {
-          continue;
-        }
-
-        const landSq = coordsToSquare(landRow, landCol, size);
-        if (game.board[landSq] !== null) continue;
-
-        extended = true;
-        capturedSet.add(midSq);
-        path.push(landSq);
-        captures.push(midSq);
-
-        if (!isKing && landRow === promoRow && game.config.crownStopsJump) {
-          results.push({
-            from: startSq,
-            to: landSq,
-            path: path.slice(),
-            captures: captures.slice(),
-            promotes: true,
-          });
-        } else {
-          dfs(landSq, isKing, capturedSet, path, captures);
-        }
-
-        captures.pop();
-        path.pop();
-        capturedSet.delete(midSq);
-      }
-
-      if (!extended && captures.length > 0) {
-        const endRow = squareToCoords(curSq, size).row;
-        results.push({
-          from: startSq,
-          to: curSq,
-          path: path.slice(),
-          captures: captures.slice(),
-          promotes: !piece.king && endRow === promoRow,
-        });
-      }
-    }
-
-    dfs(startSq, piece.king, new Set(), [startSq], []);
-    game.board[startSq] = piece;
-    return results;
   }
 
   function findInternationalCapturesFrom(game, startSq, piece) {
@@ -308,14 +220,10 @@
   function getCaptureMoves(game, color = game.turn) {
     const size = game.config.size;
     const captures = [];
-    const finder = game.config.flyingKing
-      ? findInternationalCapturesFrom
-      : findEnglishCapturesFrom;
-
     for (let sq = 0; sq < size * size; sq += 1) {
       const piece = game.board[sq];
       if (!piece || piece.color !== color) continue;
-      const found = finder(game, sq, piece);
+      const found = findInternationalCapturesFrom(game, sq, piece);
       for (const m of found) {
         captures.push(m);
       }

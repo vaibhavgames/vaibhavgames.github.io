@@ -60,7 +60,7 @@
     {
       "name": "Draughts",
       "short_name": "Draughts",
-      "description": "Play 8x8 and 10x10 Draughts",
+      "description": "Play International 10x10 Draughts",
       "url": "draughts/",
       "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
     },

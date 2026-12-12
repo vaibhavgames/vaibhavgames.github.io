@@ -9,17 +9,17 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Games">
   <title>Draughts | Vaibhav Games</title>
-  <meta name="description" content="Play English 8x8 and International 10x10 Draughts online against Marcher NNUE and Scan 3.1 WebAssembly AI engines (Levels 1-8) or local 2-player mode.">
+  <meta name="description" content="Play International 10x10 Draughts online against the Scan 3.1 WebAssembly AI engine (Levels 1-8) or local 2-player mode.">
   <link rel="canonical" href="https://vaibhavgames.github.io/draughts/">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Vaibhav Games">
   <meta property="og:title" content="Draughts | Vaibhav Games">
-  <meta property="og:description" content="English 8x8 and International 10x10 Draughts powered by Marcher NNUE and Scan 3.1 WASM engines (Levels 1-8) with PDN export.">
+  <meta property="og:description" content="International 10x10 Draughts powered by Scan 3.1 WASM engine (Levels 1-8) with PDN export.">
   <meta property="og:url" content="https://vaibhavgames.github.io/draughts/">
   <meta property="og:image" content="https://vaibhavgames.github.io/icons/icon-512.png">
   <meta name="twitter:card" content="summary">
   <meta name="twitter:title" content="Draughts | Vaibhav Games">
-  <meta name="twitter:description" content="Play 8x8 and 10x10 Draughts online vs Marcher NNUE &amp; Scan 3.1 AI.">
+  <meta name="twitter:description" content="Play International 10x10 Draughts online vs Scan 3.1 AI.">
   <meta name="twitter:image" content="https://vaibhavgames.github.io/icons/icon-512.png">
   <link rel="manifest" href="../manifest.webmanifest">
   <link rel="icon" type="image/svg+xml" href="../icons/icon.svg">
@@ -51,8 +51,8 @@
       <section class="board-panel" aria-label="Draughts board">
         <div class="player-strip" id="top-player-strip">
           <div class="player-identity">
-            <span class="player-swatch swatch-white" id="top-swatch"></span>
-            <span class="player-name" id="top-name">AI (White)</span>
+            <span class="player-swatch swatch-black" id="top-swatch"></span>
+            <span class="player-name" id="top-name">AI (Black)</span>
           </div>
           <div class="player-strip-meta">
             <div class="captured-row" id="top-captured" aria-label="Captured pieces"></div>
@@ -66,8 +66,8 @@
 
         <div class="player-strip" id="bottom-player-strip">
           <div class="player-identity">
-            <span class="player-swatch swatch-black" id="bottom-swatch"></span>
-            <span class="player-name" id="bottom-name">You (Black)</span>
+            <span class="player-swatch swatch-white" id="bottom-swatch"></span>
+            <span class="player-name" id="bottom-name">You (White)</span>
           </div>
           <div class="player-strip-meta">
             <div class="captured-row" id="bottom-captured" aria-label="Captured pieces"></div>
@@ -93,7 +93,7 @@
         </header>
 
         <div class="status-bar" id="status" role="status" aria-live="polite">
-          Black to move
+          White to move
         </div>
 
         <div class="rule-hint hidden" id="rule-hint" aria-live="polite"></div>
@@ -101,14 +101,6 @@
         <div id="replay-mount" class="hidden"></div>
 
         <section class="controls" aria-label="Game settings">
-          <div class="control-group">
-            <span class="control-label">Rules</span>
-            <div class="segmented" role="group" aria-label="Draughts variant">
-              <button type="button" class="seg-btn active" data-variant="english" aria-pressed="true">English 8×8</button>
-              <button type="button" class="seg-btn" data-variant="international" aria-pressed="false">Int'l 10×10</button>
-            </div>
-          </div>
-
           <div class="control-group">
             <span class="control-label">Mode</span>
             <div class="segmented" role="group" aria-label="Game mode">
@@ -120,7 +112,7 @@
           <div class="control-group control-group-levels" id="difficulty-group">
             <div class="control-label-row">
               <span class="control-label">AI Level</span>
-              <span class="engine-level-badge" id="engine-level-badge">Marcher NNUE • Lvl 4</span>
+              <span class="engine-level-badge" id="engine-level-badge">Scan 3.1 • Lvl 4</span>
             </div>
             <div class="segmented segmented-levels" role="group" aria-label="AI difficulty level 1 to 8">
               <button type="button" class="seg-btn" data-difficulty="1" aria-pressed="false" title="Level 1 — Novice">1</button>
@@ -137,8 +129,8 @@
           <div class="control-group" id="color-group">
             <span class="control-label">Play as</span>
             <div class="segmented" role="group" aria-label="Choose your side">
-              <button type="button" class="seg-btn active" id="color-btn-1" data-color="b" aria-pressed="true">Black (1st)</button>
-              <button type="button" class="seg-btn" id="color-btn-2" data-color="w" aria-pressed="false">White (2nd)</button>
+              <button type="button" class="seg-btn active" id="color-btn-1" data-color="w" aria-pressed="true">White (1st)</button>
+              <button type="button" class="seg-btn" id="color-btn-2" data-color="b" aria-pressed="false">Black (2nd)</button>
             </div>
           </div>
 

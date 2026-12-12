@@ -27,7 +27,7 @@
   const DEFAULT_PREFERENCES = {
     arimaa: { mode: "ai", difficulty: "4", humanColor: "g", soundEnabled: true },
     chess: { mode: "ai", difficulty: "4", humanColor: "w", timeControl: "off", soundEnabled: true },
-    draughts: { variant: "english", mode: "ai", difficulty: "4", humanColor: "b", timeControl: "off", soundEnabled: true },
+    draughts: { variant: "international", mode: "ai", difficulty: "4", humanColor: "w", timeControl: "off", soundEnabled: true },
     "tic-tac-toe": { mode: "ai", difficulty: "4", humanSymbol: "X", soundEnabled: true },
   };
 
@@ -90,7 +90,6 @@
 
     if (gameId === "draughts") {
       base.byVariant = {
-        english: createEmptyVariantBucket(),
         international: createEmptyVariantBucket(),
       };
     }

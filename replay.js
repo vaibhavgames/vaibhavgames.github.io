@@ -236,7 +236,7 @@
       return { ok: false, game: "draughts", frames: [], error: "Draughts engine is not loaded." };
     }
 
-    const variant = entry.variant === "international" ? "international" : "english";
+    const variant = "international";
     const moves = Array.isArray(entry.moves) ? entry.moves : [];
     const game = Engine.createGame(variant);
 
@@ -848,17 +848,16 @@
 
   function formatDraughtsPdn(entry) {
     const e = entry || {};
-    const isIntl = e.variant === "international";
     const moves = Array.isArray(e.moves) ? e.moves : [];
-    const firstSide = isIntl ? "w" : "b";
-    const secondSide = isIntl ? "b" : "w";
-    const aiName = isIntl ? "Scan 3.1" : "Marcher NNUE";
+    const firstSide = "w";
+    const secondSide = "b";
+    const aiName = "Scan 3.1";
     const players = resolvePlayerNames(e, "w", "b", aiName);
-    const whiteName = e.mode === "pvp" ? (firstSide === "w" ? "Player 1" : "Player 2") : players.first;
-    const blackName = e.mode === "pvp" ? (firstSide === "b" ? "Player 1" : "Player 2") : players.second;
+    const whiteName = e.mode === "pvp" ? "Player 1" : players.first;
+    const blackName = e.mode === "pvp" ? "Player 2" : players.second;
     const result = resolveResultToken(e, firstSide, secondSide);
-    const gameType = isIntl ? "20" : "21";
-    const variantLabel = isIntl ? "International 10x10" : "English 8x8";
+    const gameType = "20";
+    const variantLabel = "International 10x10";
     const headers = [
       `[Event "Vaibhav Games Draughts (${variantLabel})"]`,
       `[Site "https://vaibhavgames.github.io/draughts/"]`,

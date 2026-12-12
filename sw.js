@@ -1,4 +1,4 @@
-const CACHE_NAME = 'vaibhav-games-v12';
+const CACHE_NAME = 'vaibhav-games-v13';
 const ENGINE_CACHE_NAME = 'vaibhav-games-engines-v1';
 
 const PRECACHE_URLS = [
@@ -48,10 +48,6 @@ const ENGINE_URLS = [
   'arimaa/engines/sharp.wasm',
   'chess/engines/stockfish-19-lite-single.js',
   'chess/engines/stockfish-19-lite-single.wasm',
-  'draughts/engines/marcher.js',
-  'draughts/engines/marcher.wasm',
-  'draughts/engines/marcher-scalar.js',
-  'draughts/engines/marcher-scalar.wasm',
   'draughts/engines/scan.js',
   'draughts/engines/scan.wasm'
 ];

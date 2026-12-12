@@ -24,8 +24,8 @@
 
   const initialPrefs = Storage
     ? Storage.getPreferences(GAME_ID)
-    : { variant: "english", mode: "ai", difficulty: "4", humanColor: "b", soundEnabled: true };
-  const initialVariant = initialPrefs.variant === "international" ? "international" : "english";
+    : { variant: "international", mode: "ai", difficulty: "4", humanColor: "w", soundEnabled: true };
+  const initialVariant = "international";
 
   function pieceSvg(color, isKing) {
     const isWhite = color === "w";
@@ -131,7 +131,7 @@
   }
 
   function deserializeGame(savedGame) {
-    const variant = savedGame.variant === "international" ? "international" : "english";
+    const variant = "international";
     return {
       variant,
       config: Engine.getVariantConfig(variant),
@@ -199,7 +199,7 @@
     }
     if (g.status === "draw_repetition") return "Draw by threefold repetition";
     if (g.status === "draw_no_progress") {
-      return g.variant === "international" ? "Draw by 25-move king rule" : "Draw by 40-move rule";
+      return "Draw by 25-move king rule";
     }
     return "Game finished";
   }
@@ -329,7 +329,7 @@
   function renderPlayersAndCaptured() {
     const r = state.replay;
     const cfg = r
-      ? Engine.getVariantConfig(r.entry.variant === "international" ? "international" : "english")
+      ? Engine.getVariantConfig("international")
       : state.game.config;
     const mode = r ? r.entry.mode : state.mode;
     const humanColor = r ? r.entry.humanSide : state.humanColor;
@@ -385,7 +385,7 @@
 
     const r = state.replay;
     const cfg = r
-      ? Engine.getVariantConfig(r.entry.variant === "international" ? "international" : "english")
+      ? Engine.getVariantConfig("international")
       : state.game.config;
     const first = cfg.firstTurn;
     const second = first === "w" ? "b" : "w";
@@ -491,18 +491,14 @@
 
     if (g.status === "draw_no_progress") {
       statusEl.classList.add("status-draw");
-      statusEl.textContent =
-        g.variant === "international"
-          ? "Draw by 25-move king rule"
-          : "Draw by 40-move rule";
+      statusEl.textContent = "Draw by 25-move king rule";
       return;
     }
 
     const turnName = colorName(g.turn);
     if (state.mode === "ai" && g.turn === getAiColor()) {
       if (state.isEngineLoading) {
-        const engName = state.variant === "international" ? "Scan 3.1" : "Marcher NNUE";
-        statusEl.textContent = `Loading ${engName} engine...`;
+        statusEl.textContent = "Loading Scan 3.1 engine...";
       } else {
         statusEl.textContent = `AI (${turnName}) is thinking...`;
       }
@@ -610,7 +606,7 @@
     const r = state.replay;
     const g = state.game;
     const cfg = r
-      ? Engine.getVariantConfig(r.entry.variant === "international" ? "international" : "english")
+      ? Engine.getVariantConfig("international")
       : g.config;
     const board = r && r.frame && r.frame.fullBoard ? r.frame.fullBoard : g.board;
     const size = cfg.size;
@@ -755,7 +751,7 @@
       difficultyGroup.classList.remove("hidden");
       colorGroup.classList.remove("hidden");
       if (engineLevelBadge) {
-        const engName = state.variant === "international" ? "Scan 3.1" : "Marcher NNUE";
+        const engName = "Scan 3.1";
         engineLevelBadge.classList.toggle("loading", state.isEngineLoading);
         if (state.isEngineLoading) {
           engineLevelBadge.textContent = `${engName} • Loading…`;
@@ -874,17 +870,6 @@
     }
   }
 
-  const MARCHER_LEVELS = {
-    "1": { depth: 1, time: 0.05 },
-    "2": { depth: 2, time: 0.08 },
-    "3": { depth: 3, time: 0.14 },
-    "4": { depth: 5, time: 0.22 },
-    "5": { depth: 7, time: 0.35 },
-    "6": { depth: 9, time: 0.55 },
-    "7": { depth: 12, time: 0.90 },
-    "8": { depth: 50, time: 1.50 },
-  };
-
   const SCAN_LEVELS = {
     "1": { depth: 1, time: 0.05 },
     "2": { depth: 2, time: 0.08 },
@@ -948,104 +933,6 @@
       aiPending.set(id, { resolve, reject });
       worker.postMessage({ id, ...payload });
     });
-  }
-
-  function boardToMarcherBitboards(board) {
-    let p1 = 0n, p2 = 0n, p1k = 0n, p2k = 0n;
-    for (let sq = 0; sq < 64; sq += 1) {
-      const cell = board[sq];
-      if (!cell) continue;
-      const bit = 1n << BigInt(sq);
-      if (cell.color === "b") {
-        if (cell.king) p1k |= bit;
-        else p1 |= bit;
-      } else {
-        if (cell.king) p2k |= bit;
-        else p2 |= bit;
-      }
-    }
-    return {
-      p1: p1.toString(),
-      p2: p2.toString(),
-      p1k: p1k.toString(),
-      p2k: p2k.toString(),
-    };
-  }
-
-  function canEnglishJumpFrom(board, sq, color) {
-    const p = board[sq];
-    if (!p) return false;
-    const row = Math.floor(sq / 8);
-    const col = sq % 8;
-    const dirs = p.king
-      ? [[-1, -1], [-1, 1], [1, -1], [1, 1]]
-      : color === "b"
-        ? [[-1, -1], [-1, 1]]
-        : [[1, -1], [1, 1]];
-    for (const [dr, dc] of dirs) {
-      const mr = row + dr, mc = col + dc;
-      const lr = row + 2 * dr, lc = col + 2 * dc;
-      if (lr < 0 || lr > 7 || lc < 0 || lc > 7) continue;
-      const mid = board[mr * 8 + mc];
-      if (mid && mid.color !== color && board[lr * 8 + lc] === null) return true;
-    }
-    return false;
-  }
-
-  async function queryMarcherMove(game, levelKey, seq) {
-    const cfg = MARCHER_LEVELS[levelKey] || MARCHER_LEVELS["4"];
-    const simBoard = game.board.map((p) => (p ? { ...p } : null));
-    const player = game.turn === "b" ? 1 : 2;
-    const promoRow = game.turn === "b" ? 0 : 7;
-    const path = [];
-    let forced = -1;
-
-    for (let step = 0; step < 16; step += 1) {
-      const bbs = boardToMarcherBitboards(simBoard);
-      const res = await callWorker({
-        type: "search_marcher",
-        ...bbs,
-        player,
-        time: cfg.time,
-        depth: cfg.depth,
-        forced,
-      });
-      if (seq !== aiSearchSeq) return null;
-      const from = res.from;
-      const to = res.to;
-      if (from < 0 || from >= 64 || to < 0 || to >= 64 || !simBoard[from]) return null;
-      if (path.length === 0) path.push(from);
-      path.push(to);
-
-      const fr = Math.floor(from / 8), fc = from % 8;
-      const tr = Math.floor(to / 8), tc = to % 8;
-      const jumped = Math.abs(tr - fr) === 2;
-      const piece = simBoard[from];
-      const wasKing = piece.king;
-      simBoard[from] = null;
-      if (jumped) {
-        const mr = (fr + tr) >> 1;
-        const mc = (fc + tc) >> 1;
-        simBoard[mr * 8 + mc] = null;
-      }
-      const promoted = !wasKing && tr === promoRow;
-      simBoard[to] = { color: piece.color, king: wasKing || promoted };
-
-      if (jumped && !promoted && canEnglishJumpFrom(simBoard, to, game.turn)) {
-        forced = to;
-      } else {
-        break;
-      }
-    }
-
-    const legal = Engine.getLegalMoves(game);
-    return (
-      legal.find(
-        (m) => m.path.length === path.length && m.path.every((sq, idx) => sq === path[idx])
-      ) ||
-      legal.find((m) => m.from === path[0] && m.to === path[path.length - 1]) ||
-      null
-    );
   }
 
   function gameToScanHubPos(game) {
@@ -1159,11 +1046,7 @@
         move = legal[0];
       } else {
         try {
-          if (state.game.variant === "international") {
-            move = await queryScanMove(state.game, levelKey, mySeq);
-          } else {
-            move = await queryMarcherMove(state.game, levelKey, mySeq);
-          }
+          move = await queryScanMove(state.game, levelKey, mySeq);
         } catch {
           // Fallback to built-in JS engine (e.g. file:// protocol)
         }
@@ -1210,7 +1093,7 @@
       state.replay.player.destroy();
     }
 
-    const cfg = Engine.getVariantConfig(entry.variant === "international" ? "international" : "english");
+    const cfg = Engine.getVariantConfig("international");
     if (entry.mode === "ai" && entry.humanSide) {
       state.flipped = entry.humanSide !== cfg.firstTurn;
     } else {
@@ -1296,11 +1179,13 @@
     if (
       saved &&
       saved.game &&
+      saved.variant === "international" &&
       Array.isArray(saved.game.board) &&
+      saved.game.board.length === 100 &&
       Array.isArray(saved.game.history) &&
       saved.game.history.length > 0
     ) {
-      state.variant = saved.variant === "international" ? "international" : "english";
+      state.variant = "international";
       state.mode = saved.mode === "pvp" ? "pvp" : "ai";
       state.difficulty = normalizeDifficulty(saved.difficulty);
       state.humanColor = saved.humanColor === "w" || saved.humanColor === "b"
@@ -1324,7 +1209,6 @@
         }
       }
 
-      syncSegmentedButtons("[data-variant]", "variant", state.variant);
       syncSegmentedButtons("[data-mode]", "mode", state.mode);
       syncSegmentedButtons("[data-difficulty]", "difficulty", state.difficulty);
       syncSegmentedButtons("[data-clock]", "clock", state.timeControl);
@@ -1390,10 +1274,6 @@
     });
   }
 
-  bindSegmented("[data-variant]", "variant", "variant", () => {
-    state.humanColor = Engine.getVariantConfig(state.variant).firstTurn;
-    startNewGame();
-  });
   bindSegmented("[data-mode]", "mode", "mode", startNewGame);
   bindSegmented("[data-difficulty]", "difficulty", "difficulty", () => {
     renderControls();
@@ -1546,7 +1426,6 @@
     });
   }
 
-  syncSegmentedButtons("[data-variant]", "variant", state.variant);
   syncSegmentedButtons("[data-mode]", "mode", state.mode);
   syncSegmentedButtons("[data-difficulty]", "difficulty", state.difficulty);
   syncSegmentedButtons("[data-clock]", "clock", state.timeControl);

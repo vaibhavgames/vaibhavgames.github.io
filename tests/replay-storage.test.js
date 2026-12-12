@@ -42,7 +42,7 @@ test("Replay builds Chess timeline with per-frame FEN and formats PGN", () => {
 });
 
 test("Replay builds Draughts timeline and formats PDN", () => {
-  const game = globalThis.DraughtsEngine.createGame("english");
+  const game = globalThis.DraughtsEngine.createGame("international");
   const legal = globalThis.DraughtsEngine.getLegalMoves(game);
   const firstMove = legal[0];
   const rec = globalThis.DraughtsEngine.makeMove(game, firstMove, true);
@@ -50,11 +50,11 @@ test("Replay builds Draughts timeline and formats PDN", () => {
   const entry = {
     id: "dr-1",
     game: "draughts",
-    variant: "english",
+    variant: "international",
     mode: "ai",
     difficulty: "5",
-    humanSide: "b",
-    winnerSide: "b",
+    humanSide: "w",
+    winnerSide: "w",
     endReason: "no_moves",
     moves: [rec.notation],
     endedAt: Date.UTC(2026, 11, 12),
@@ -65,23 +65,10 @@ test("Replay builds Draughts timeline and formats PDN", () => {
   assert.equal(timeline.frames.length, 2);
 
   const pdn = Replay.formatDraughtsPdn(entry);
-  assert.ok(pdn.includes('[GameType "21"]'));
-  assert.ok(pdn.includes('[Black "You"]'));
+  assert.ok(pdn.includes('[GameType "20"]'));
+  assert.ok(pdn.includes('[White "You"]'));
   assert.ok(pdn.includes('[Result "1-0"]'));
   assert.ok(pdn.includes(`1. ${rec.notation} 1-0`));
-
-  const englishPvpPdn = Replay.formatDraughtsPdn({
-    game: "draughts",
-    variant: "english",
-    mode: "pvp",
-    winnerSide: "b",
-    endReason: "no_moves",
-    moves: [rec.notation],
-    endedAt: Date.UTC(2026, 11, 12),
-  });
-  assert.ok(englishPvpPdn.includes('[Black "Player 1"]'));
-  assert.ok(englishPvpPdn.includes('[White "Player 2"]'));
-  assert.ok(englishPvpPdn.includes('[Result "1-0"]'));
 
   const intlPvpPdn = Replay.formatDraughtsPdn({
     game: "draughts",
@@ -177,46 +164,46 @@ test("Storage tracks stats, history, and JSON backup import/export", () => {
 test("Storage tracks Draughts variant stats accurately for both AI and 2P modes", () => {
   Storage.clearAllData();
   Storage.recordCompletedGame("draughts", {
-    variant: "english",
+    variant: "international",
     mode: "ai",
     difficulty: "4",
-    humanSide: "b",
-    winnerSide: "b",
+    humanSide: "w",
+    winnerSide: "w",
     outcomeForUser: "win",
     endReason: "no_moves",
     resultLabel: "You win",
     moveCount: 10,
-    moves: ["11-15"],
+    moves: ["32-28"],
   });
   Storage.recordCompletedGame("draughts", {
-    variant: "english",
+    variant: "international",
     mode: "pvp",
-    winnerSide: "b",
+    winnerSide: "w",
     outcomeForUser: "p1_win",
     endReason: "no_moves",
-    resultLabel: "Black wins",
+    resultLabel: "White wins",
     moveCount: 12,
-    moves: ["11-15"],
+    moves: ["32-28"],
   });
   Storage.recordCompletedGame("draughts", {
-    variant: "english",
+    variant: "international",
     mode: "pvp",
     winnerSide: null,
     outcomeForUser: "draw",
     endReason: "repetition",
     resultLabel: "Draw",
     moveCount: 20,
-    moves: ["11-15"],
+    moves: ["32-28"],
   });
 
-  const eng = Storage.getStats("draughts").byVariant.english;
-  assert.equal(eng.played, 3);
-  assert.equal(eng.aiPlayed, 1);
-  assert.equal(eng.wins, 1);
-  assert.equal(eng.pvpPlayed, 2);
-  assert.equal(eng.p1Wins, 1);
-  assert.equal(eng.pvpDraws, 1);
-  assert.equal(eng.draws, 0);
+  const intl = Storage.getStats("draughts").byVariant.international;
+  assert.equal(intl.played, 3);
+  assert.equal(intl.aiPlayed, 1);
+  assert.equal(intl.wins, 1);
+  assert.equal(intl.pvpPlayed, 2);
+  assert.equal(intl.p1Wins, 1);
+  assert.equal(intl.pvpDraws, 1);
+  assert.equal(intl.draws, 0);
 });
 
 test("Service Worker and PWA helper share ENGINE_CACHE_NAME and ENGINE_URLS", () => {

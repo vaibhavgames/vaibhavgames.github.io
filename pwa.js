@@ -7,10 +7,6 @@
     "arimaa/engines/sharp.wasm",
     "chess/engines/stockfish-19-lite-single.js",
     "chess/engines/stockfish-19-lite-single.wasm",
-    "draughts/engines/marcher.js",
-    "draughts/engines/marcher.wasm",
-    "draughts/engines/marcher-scalar.js",
-    "draughts/engines/marcher-scalar.wasm",
     "draughts/engines/scan.js",
     "draughts/engines/scan.wasm",
   ];
