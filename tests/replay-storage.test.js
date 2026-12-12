@@ -1,5 +1,7 @@
 "use strict";
 
+const fs = require("node:fs");
+const path = require("node:path");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 
@@ -9,6 +11,7 @@ globalThis.ArimaaEngine = require("../arimaa/engine.js");
 
 const Replay = require("../replay.js");
 const Storage = require("../storage.js");
+const PWA = require("../pwa.js");
 
 test("Replay builds Chess timeline with per-frame FEN and formats PGN", () => {
   const entry = {
@@ -168,4 +171,63 @@ test("Storage tracks stats, history, and JSON backup import/export", () => {
   assert.equal(imported.ok, true);
   assert.equal(imported.totalGames, 1);
   assert.equal(Storage.getStats("chess").wins, 1);
+});
+
+test("Storage tracks Draughts variant stats accurately for both AI and 2P modes", () => {
+  Storage.clearAllData();
+  Storage.recordCompletedGame("draughts", {
+    variant: "english",
+    mode: "ai",
+    difficulty: "4",
+    humanSide: "b",
+    winnerSide: "b",
+    outcomeForUser: "win",
+    endReason: "no_moves",
+    resultLabel: "You win",
+    moveCount: 10,
+    moves: ["11-15"],
+  });
+  Storage.recordCompletedGame("draughts", {
+    variant: "english",
+    mode: "pvp",
+    winnerSide: "b",
+    outcomeForUser: "p1_win",
+    endReason: "no_moves",
+    resultLabel: "Black wins",
+    moveCount: 12,
+    moves: ["11-15"],
+  });
+  Storage.recordCompletedGame("draughts", {
+    variant: "english",
+    mode: "pvp",
+    winnerSide: null,
+    outcomeForUser: "draw",
+    endReason: "repetition",
+    resultLabel: "Draw",
+    moveCount: 20,
+    moves: ["11-15"],
+  });
+
+  const eng = Storage.getStats("draughts").byVariant.english;
+  assert.equal(eng.played, 3);
+  assert.equal(eng.aiPlayed, 1);
+  assert.equal(eng.wins, 1);
+  assert.equal(eng.pvpPlayed, 2);
+  assert.equal(eng.p1Wins, 1);
+  assert.equal(eng.pvpDraws, 1);
+  assert.equal(eng.draws, 0);
+});
+
+test("Service Worker and PWA helper share ENGINE_CACHE_NAME and ENGINE_URLS", () => {
+  const swText = fs.readFileSync(path.join(__dirname, "..", "sw.js"), "utf8");
+  const cacheMatch = swText.match(/const ENGINE_CACHE_NAME = ['"]([^'"]+)['"]/);
+  assert.ok(cacheMatch, "sw.js should define ENGINE_CACHE_NAME");
+  assert.equal(cacheMatch[1], PWA.ENGINE_CACHE_NAME);
+
+  const urlsBlock = swText.match(/const ENGINE_URLS = \[([\s\S]*?)\]/);
+  assert.ok(urlsBlock, "sw.js should define ENGINE_URLS");
+  const swUrls = [...urlsBlock[1].matchAll(/['"]([^'"]+)['"]/g)].map((m) => m[1]);
+  assert.deepEqual(swUrls, PWA.ENGINE_URLS);
+
+  assert.match(swText, /key !== CACHE_NAME && key !== ENGINE_CACHE_NAME/);
 });

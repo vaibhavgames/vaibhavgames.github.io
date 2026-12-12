@@ -279,6 +279,16 @@
     ta.remove();
   }
 
+  function resetCopyFeedback(btn, fallbackLabel) {
+    if (!btn) return;
+    clearTimeout(btn._copyFeedbackTimer);
+    btn._copyFeedbackTimer = null;
+    const baseLabel = btn.dataset.baseLabel || fallbackLabel;
+    if (baseLabel) {
+      btn.textContent = baseLabel;
+    }
+  }
+
   async function copyTextWithFeedback(btn, textOrFn, defaultLabel) {
     if (!btn) return;
     const baseLabel = defaultLabel || btn.dataset.baseLabel || btn.textContent;
@@ -496,12 +506,26 @@
       if (gameId === "draughts") {
         const vRows = ["english", "international"]
           .map((v) => {
-            const b = stats.byVariant[v] || { played: 0, wins: 0, losses: 0, draws: 0 };
+            const b = stats.byVariant[v] || {
+              played: 0,
+              aiPlayed: 0,
+              wins: 0,
+              losses: 0,
+              draws: 0,
+              pvpPlayed: 0,
+              p1Wins: 0,
+              p2Wins: 0,
+              pvpDraws: 0,
+            };
             const label = v === "english" ? "English 8×8" : "International 10×10";
+            const aiPart = `${b.wins}W / ${b.losses}L / ${b.draws}D`;
+            const metrics = b.pvpPlayed > 0
+              ? `${b.played} played • AI ${aiPart} • 2P ${b.p1Wins} P1 / ${b.p2Wins} P2 / ${b.pvpDraws}D`
+              : `${b.played} played • ${aiPart}`;
             return `
               <div class="breakdown-row">
                 <span class="breakdown-name">${label}</span>
-                <span class="breakdown-metrics">${b.played} played • ${b.wins}W / ${b.losses}L / ${b.draws}D</span>
+                <span class="breakdown-metrics">${metrics}</span>
               </div>
             `;
           })
@@ -1133,6 +1157,7 @@
     formatDate,
     formatMovesText,
     copyTextWithFeedback,
+    resetCopyFeedback,
     createConfirmAction,
   };
 })(typeof window !== "undefined" ? window : globalThis);

@@ -93,6 +93,8 @@
     replay: null,
   };
 
+  let promoReturnFocusSq = null;
+
   const controlsSectionEl = document.querySelector(".controls");
   const replayMountEl = document.getElementById("replay-mount");
 
@@ -535,8 +537,9 @@
         btn.dataset.square = String(sq);
 
         const sqLabel = Engine.squareName(sq);
+        const pieceName = piece ? (Engine.PIECE_NAMES[piece.type] || piece.type) : "";
         const pieceLabel = piece
-          ? `${piece.color === "w" ? "White" : "Black"} ${piece.type}`
+          ? `${piece.color === "w" ? "White" : "Black"} ${pieceName}`
           : "empty";
         btn.setAttribute("aria-label", `${sqLabel}, ${pieceLabel}`);
 
@@ -589,7 +592,10 @@
       if (engineLevelBadge) {
         engineLevelBadge.classList.toggle("loading", state.isEngineLoading);
         if (state.isEngineLoading) {
-          engineLevelBadge.textContent = "Stockfish 19 • Loading…";
+          engineLevelBadge.textContent =
+            sfDownloadProgress !== null && sfDownloadProgress < 100
+              ? `Stockfish 19 • ${sfDownloadProgress}%`
+              : "Stockfish 19 • Loading…";
         } else {
           engineLevelBadge.textContent =
             state.difficulty === "8" ? "Stockfish 19 • Max" : `Stockfish 19 • Lvl ${state.difficulty}`;
@@ -629,20 +635,29 @@
 
   function openPromotionPicker(moves) {
     state.pendingPromotion = moves;
+    const activeSqEl = document.activeElement && document.activeElement.closest
+      ? document.activeElement.closest("[data-square]")
+      : null;
+    promoReturnFocusSq = activeSqEl
+      ? activeSqEl.dataset.square
+      : (moves[0] ? String(moves[0].from) : null);
+
     const color = state.game.turn;
     promoChoicesEl.innerHTML = "";
 
     for (const promoType of ["Q", "R", "B", "N"]) {
       const move = moves.find((m) => m.promotion === promoType);
       if (!move) continue;
+      const promoName = Engine.PIECE_NAMES[promoType] || promoType;
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "promo-btn";
-      btn.setAttribute("aria-label", `Promote to ${promoType}`);
+      btn.setAttribute("aria-label", `Promote to ${promoName}`);
       btn.innerHTML = pieceSvg(color, promoType);
       btn.addEventListener("click", () => {
         promoModal.classList.add("hidden");
         state.pendingPromotion = null;
+        promoReturnFocusSq = null;
         executeMove(move);
       });
       promoChoicesEl.appendChild(btn);
@@ -655,11 +670,25 @@
 
   function closePromotionPicker() {
     if (!state.pendingPromotion) return;
+    const returnSq = promoReturnFocusSq;
+    promoReturnFocusSq = null;
     promoModal.classList.add("hidden");
     state.pendingPromotion = null;
     clearSelection();
     renderBoard();
+    if (returnSq !== null) {
+      const sqBtn = boardEl.querySelector(`[data-square="${CSS.escape(String(returnSq))}"]`);
+      if (sqBtn && typeof sqBtn.focus === "function") {
+        sqBtn.focus({ preventScroll: true });
+      }
+    }
   }
+
+  promoModal.addEventListener("click", (e) => {
+    if (e.target === promoModal) {
+      closePromotionPicker();
+    }
+  });
 
   document.addEventListener("keydown", (e) => {
     if (promoModal.classList.contains("hidden") || !state.pendingPromotion) return;
@@ -743,8 +772,35 @@
   let sfReady = false;
   let sfBootFailed = false;
   let sfWaiters = [];
-  let sfPendingSearch = null;
+  let sfRunningGo = null; // { resolve, reject, cancelled, stopped, doneResolve, donePromise }
+  let sfReadyWaiters = [];
+  let sfNeedsNewGame = false;
+  let sfDownloadProgress = null;
   let aiSearchSeq = 0;
+
+  function resolveReadyWaiters() {
+    const readyList = sfReadyWaiters.splice(0);
+    readyList.forEach((fn) => fn());
+  }
+
+  function waitForStockfishReady(worker, timeoutMs = 4000) {
+    return new Promise((resolve) => {
+      let settled = false;
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve();
+      };
+      const timer = setTimeout(finish, timeoutMs);
+      sfReadyWaiters.push(finish);
+      try {
+        worker.postMessage("isready");
+      } catch {
+        finish();
+      }
+    });
+  }
 
   function ensureStockfish() {
     if (sfBootFailed || typeof Worker === "undefined") {
@@ -765,10 +821,31 @@
       } catch (err) {
         sfBootFailed = true;
         state.isEngineLoading = false;
+        sfDownloadProgress = null;
         renderControls();
         const waiters = sfWaiters.splice(0);
         waiters.forEach((w) => w.reject(err));
         return;
+      }
+
+      if (typeof MessageChannel !== "undefined") {
+        try {
+          const channel = new MessageChannel();
+          channel.port1.onmessage = (ev) => {
+            const p = ev.data;
+            if (!p || typeof p.percent !== "number") return;
+            sfDownloadProgress = Math.max(0, Math.min(100, Math.round(p.percent * 100)));
+            if (!sfReady) {
+              renderControls();
+            }
+            if (p.percent >= 1) {
+              channel.port1.close();
+            }
+          };
+          sfWorker.postMessage({ progressPort: channel.port2 }, [channel.port2]);
+        } catch {
+          // Progress port is optional.
+        }
       }
 
       let sawUciOk = false;
@@ -783,17 +860,22 @@
           if (!sfReady) {
             sfReady = true;
             state.isEngineLoading = false;
+            sfDownloadProgress = null;
             renderStatus();
             renderControls();
             const waiters = sfWaiters.splice(0);
             waiters.forEach((w) => w.resolve(sfWorker));
           }
+          resolveReadyWaiters();
         } else if (line.startsWith("bestmove ")) {
           const bestStr = line.split(/\s+/)[1];
-          if (sfPendingSearch) {
-            const cur = sfPendingSearch;
-            sfPendingSearch = null;
-            cur.resolve(bestStr);
+          if (sfRunningGo) {
+            const cur = sfRunningGo;
+            sfRunningGo = null;
+            if (!cur.cancelled) {
+              cur.resolve(bestStr);
+            }
+            cur.doneResolve();
           }
         }
       };
@@ -801,13 +883,18 @@
       sfWorker.onerror = (err) => {
         sfBootFailed = true;
         state.isEngineLoading = false;
+        sfDownloadProgress = null;
         renderStatus();
         renderControls();
-        if (sfPendingSearch) {
-          const cur = sfPendingSearch;
-          sfPendingSearch = null;
-          cur.reject(err);
+        if (sfRunningGo) {
+          const cur = sfRunningGo;
+          sfRunningGo = null;
+          if (!cur.cancelled) {
+            cur.reject(err);
+          }
+          cur.doneResolve();
         }
+        resolveReadyWaiters();
         const waiters = sfWaiters.splice(0);
         waiters.forEach((w) => w.reject(err));
       };
@@ -817,8 +904,10 @@
         if (!sawUciOk && !sfReady) {
           sfBootFailed = true;
           state.isEngineLoading = false;
+          sfDownloadProgress = null;
           renderStatus();
           renderControls();
+          resolveReadyWaiters();
           const waiters = sfWaiters.splice(0);
           waiters.forEach((w) => w.reject(new Error("Stockfish init timeout")));
         }
@@ -826,41 +915,118 @@
     });
   }
 
-  function queryStockfishBestMove(fen, levelKey) {
+  function prewarmStockfish() {
+    if (
+      state.replay ||
+      state.mode !== "ai" ||
+      sfReady ||
+      sfBootFailed ||
+      typeof Worker === "undefined" ||
+      window.location.protocol === "file:" ||
+      (navigator.connection && navigator.connection.saveData)
+    ) {
+      return;
+    }
+    ensureStockfish().catch(() => {});
+  }
+
+  function scheduleIdlePrewarm() {
+    if (typeof window.requestIdleCallback === "function") {
+      window.requestIdleCallback(() => prewarmStockfish(), { timeout: 1500 });
+    } else {
+      setTimeout(prewarmStockfish, 700);
+    }
+  }
+
+  async function waitForActiveGoDrain(worker, timeoutMs = 3000) {
+    if (!sfRunningGo) return false;
+    const cur = sfRunningGo;
+    if (!cur.stopped) {
+      cur.stopped = true;
+      cur.cancelled = true;
+      cur.reject(new Error("Superseded"));
+      try {
+        worker.postMessage("stop");
+      } catch {
+        // ignore
+      }
+    }
+    await Promise.race([
+      cur.donePromise,
+      new Promise((resolve) => setTimeout(resolve, timeoutMs)),
+    ]);
+    if (sfRunningGo === cur) {
+      sfRunningGo = null;
+    }
+    return true;
+  }
+
+  async function queryStockfishBestMove(positionCmd, levelKey, seq) {
     const cfg = STOCKFISH_LEVELS[levelKey] || STOCKFISH_LEVELS["4"];
-    return ensureStockfish().then((worker) => {
-      return new Promise((resolve, reject) => {
-        if (sfPendingSearch) {
-          worker.postMessage("stop");
-          const prev = sfPendingSearch;
-          sfPendingSearch = null;
-          prev.reject(new Error("Superseded"));
-        }
-        sfPendingSearch = { resolve, reject };
-        worker.postMessage(`setoption name Skill Level value ${cfg.skill}`);
-        worker.postMessage(`setoption name UCI_LimitStrength value ${cfg.limitStrength}`);
-        if (cfg.limitStrength) {
-          worker.postMessage(`setoption name UCI_Elo value ${cfg.elo}`);
-        }
-        worker.postMessage(`position fen ${fen}`);
-        const goCmd = cfg.depth > 0
-          ? `go depth ${cfg.depth} movetime ${cfg.movetime}`
-          : `go movetime ${cfg.movetime}`;
-        worker.postMessage(goCmd);
+    const worker = await ensureStockfish();
+    if (seq !== aiSearchSeq) {
+      throw new Error("Superseded");
+    }
+
+    const wasInterrupted = await waitForActiveGoDrain(worker);
+    if (seq !== aiSearchSeq) {
+      throw new Error("Superseded");
+    }
+
+    if (wasInterrupted) {
+      await waitForStockfishReady(worker);
+      if (seq !== aiSearchSeq) {
+        throw new Error("Superseded");
+      }
+    }
+
+    if (sfNeedsNewGame) {
+      sfNeedsNewGame = false;
+      worker.postMessage("ucinewgame");
+      await waitForStockfishReady(worker);
+      if (seq !== aiSearchSeq) {
+        throw new Error("Superseded");
+      }
+    }
+
+    return new Promise((resolve, reject) => {
+      let doneResolve;
+      const donePromise = new Promise((res) => {
+        doneResolve = res;
       });
+      sfRunningGo = {
+        resolve,
+        reject,
+        cancelled: false,
+        stopped: false,
+        doneResolve,
+        donePromise,
+      };
+      worker.postMessage(`setoption name Skill Level value ${cfg.skill}`);
+      worker.postMessage(`setoption name UCI_LimitStrength value ${cfg.limitStrength}`);
+      if (cfg.limitStrength) {
+        worker.postMessage(`setoption name UCI_Elo value ${cfg.elo}`);
+      }
+      worker.postMessage(positionCmd);
+      const goCmd = cfg.depth > 0
+        ? `go depth ${cfg.depth} movetime ${cfg.movetime}`
+        : `go movetime ${cfg.movetime}`;
+      worker.postMessage(goCmd);
     });
   }
 
   function cancelPendingAi() {
     aiSearchSeq += 1;
     clearTimeout(state.aiTimerId);
-    if (sfWorker && sfPendingSearch) {
+    if (sfWorker && sfRunningGo && !sfRunningGo.stopped) {
+      sfRunningGo.stopped = true;
+      sfRunningGo.cancelled = true;
+      sfRunningGo.reject(new Error("Cancelled"));
       try {
         sfWorker.postMessage("stop");
       } catch {
         // ignore
       }
-      sfPendingSearch = null;
     }
   }
 
@@ -881,14 +1047,14 @@
 
     cancelPendingAi();
     const mySeq = aiSearchSeq;
-    const fen = Engine.gameToFen(state.game);
+    const positionCmd = Engine.gameToUciPosition(state.game);
     const levelKey = state.difficulty;
 
     state.aiTimerId = setTimeout(async () => {
       if (mySeq !== aiSearchSeq) return;
       let move = null;
       try {
-        const uci = await queryStockfishBestMove(fen, levelKey);
+        const uci = await queryStockfishBestMove(positionCmd, levelKey, mySeq);
         if (mySeq !== aiSearchSeq) return;
         move = Engine.uciToMove(state.game, uci);
       } catch {
@@ -979,16 +1145,17 @@
   function startNewGame() {
     exitReplayMode(false);
     if (resignConfirm) resignConfirm.reset();
+    if (HistoryUI && typeof HistoryUI.resetCopyFeedback === "function") {
+      HistoryUI.resetCopyFeedback(copyFenBtn, "FEN");
+      HistoryUI.resetCopyFeedback(copyPgnBtn, "PGN");
+    }
     cancelPendingAi();
     if (sfReady && sfWorker) {
-      try {
-        sfWorker.postMessage("ucinewgame");
-      } catch {
-        // ignore
-      }
+      sfNeedsNewGame = true;
     }
     state.isAiThinking = false;
     state.pendingPromotion = null;
+    promoReturnFocusSq = null;
     promoModal.classList.add("hidden");
     clearSelection();
     state.game = Engine.createGame();
@@ -998,6 +1165,7 @@
     persistActiveGame();
     renderAll();
     scheduleAiIfNeeded();
+    scheduleIdlePrewarm();
   }
 
   function syncSegmentedButtons(selector, dataKey, value) {
@@ -1037,6 +1205,7 @@
       syncSegmentedButtons("[data-color]", "color", state.humanColor);
       renderAll();
       scheduleAiIfNeeded();
+      scheduleIdlePrewarm();
       return;
     }
 

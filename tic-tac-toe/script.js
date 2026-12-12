@@ -220,6 +220,7 @@ if (typeof document !== "undefined") {
   const Storage = window.VaibhavStorage || null;
   const HistoryUI = window.VaibhavHistoryUI || null;
   const Replay = window.VaibhavReplay || null;
+  const BoardNav = window.VaibhavBoardNav || null;
   const GAME_ID = "tic-tac-toe";
 
   function loadPreferences() {
@@ -585,7 +586,9 @@ if (typeof document !== "undefined") {
         cell.classList.add("replay-last");
       }
 
-      cell.disabled = !canHumanAct || value !== null;
+      const isDisabled = !canHumanAct || value !== null;
+      cell.disabled = false;
+      cell.setAttribute("aria-disabled", String(isDisabled));
       cell.setAttribute(
         "aria-label",
         `Row ${row}, Column ${col}, ${value ? `marked ${value}` : "empty"}`
@@ -913,33 +916,42 @@ if (typeof document !== "undefined") {
 
   cells.forEach((cell) => {
     cell.addEventListener("click", () => {
-      if (state.isAiThinking || state.isGameOver) {
+      if (state.replay || state.isAiThinking || state.isGameOver) {
         return;
       }
       if (state.mode === "ai" && state.currentTurn !== state.humanSymbol) {
         return;
       }
       const index = Number(cell.dataset.index);
+      if (state.board[index] !== null) {
+        return;
+      }
       applyMove(index);
     });
-
-    cell.addEventListener("keydown", (event) => {
-      const index = Number(cell.dataset.index);
-      const row = Math.floor(index / 3);
-      const col = index % 3;
-      let nextIndex = null;
-
-      if (event.key === "ArrowRight") nextIndex = row * 3 + ((col + 1) % 3);
-      else if (event.key === "ArrowLeft") nextIndex = row * 3 + ((col + 2) % 3);
-      else if (event.key === "ArrowDown") nextIndex = ((row + 1) % 3) * 3 + col;
-      else if (event.key === "ArrowUp") nextIndex = ((row + 2) % 3) * 3 + col;
-
-      if (nextIndex !== null) {
-        event.preventDefault();
-        cells[nextIndex].focus();
-      }
-    });
   });
+
+  if (BoardNav) {
+    BoardNav.attachBoardKeyboardNav(boardEl, { getSize: () => 3 });
+  } else {
+    cells.forEach((cell) => {
+      cell.addEventListener("keydown", (event) => {
+        const index = Number(cell.dataset.index);
+        const row = Math.floor(index / 3);
+        const col = index % 3;
+        let nextIndex = null;
+
+        if (event.key === "ArrowRight") nextIndex = row * 3 + ((col + 1) % 3);
+        else if (event.key === "ArrowLeft") nextIndex = row * 3 + ((col + 2) % 3);
+        else if (event.key === "ArrowDown") nextIndex = ((row + 1) % 3) * 3 + col;
+        else if (event.key === "ArrowUp") nextIndex = ((row + 2) % 3) * 3 + col;
+
+        if (nextIndex !== null) {
+          event.preventDefault();
+          cells[nextIndex].focus();
+        }
+      });
+    });
+  }
 
   bindSegmentedGroup("[data-mode]", "mode", "mode", startNewRound);
   bindSegmentedGroup("[data-difficulty]", "difficulty", "difficulty", startNewRound);

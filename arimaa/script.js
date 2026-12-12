@@ -820,6 +820,7 @@
 
   let aiWorker = null;
   let aiWorkerFailed = false;
+  let aiWorkerReady = false;
   let aiReqId = 0;
   const aiPending = new Map();
   let aiSearchSeq = 0;
@@ -836,6 +837,7 @@
         if (!m) return;
         if (m.type === "status") {
           state.isEngineLoading = m.state === "loading";
+          if (m.state === "ready") aiWorkerReady = true;
           renderStatusAndSteps();
           renderControls();
           return;
@@ -870,6 +872,29 @@
       aiPending.set(id, { resolve, reject });
       worker.postMessage({ id, ...payload });
     });
+  }
+
+  function prewarmSharp() {
+    if (
+      state.replay ||
+      state.mode !== "ai" ||
+      aiWorkerReady ||
+      aiWorkerFailed ||
+      typeof Worker === "undefined" ||
+      window.location.protocol === "file:" ||
+      (navigator.connection && navigator.connection.saveData)
+    ) {
+      return;
+    }
+    callWorker({ type: "warmup" }).catch(() => {});
+  }
+
+  function scheduleIdlePrewarm() {
+    if (typeof window.requestIdleCallback === "function") {
+      window.requestIdleCallback(() => prewarmSharp(), { timeout: 1500 });
+    } else {
+      setTimeout(prewarmSharp, 700);
+    }
   }
 
   function boardToSharpString(board) {
@@ -1210,6 +1235,9 @@
   function startNewGame() {
     exitReplayMode(false);
     if (resignConfirm) resignConfirm.reset();
+    if (HistoryUI && typeof HistoryUI.resetCopyFeedback === "function") {
+      HistoryUI.resetCopyFeedback(copyLogBtn, "Log");
+    }
     aiSearchSeq += 1;
     clearAiTimers();
     state.isAiThinking = false;
@@ -1226,6 +1254,7 @@
     } else {
       scheduleAiTurnIfNeeded();
     }
+    scheduleIdlePrewarm();
   }
 
   function syncSegmentedButtons(selector, dataKey, value) {
@@ -1282,6 +1311,7 @@
       } else {
         scheduleAiTurnIfNeeded();
       }
+      scheduleIdlePrewarm();
       return;
     }
 

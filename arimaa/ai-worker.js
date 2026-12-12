@@ -44,6 +44,11 @@ onmessage = async (e) => {
 
   try {
     await ensureSharp();
+    if (m.type === "warmup") {
+      postMessage({ type: "result", id: m.id, ready: true });
+      return;
+    }
+
     if (m.type === "setup") {
       const placements = sharpSetup(m.boardStr, m.pla, m.mode, m.seed);
       postMessage({ type: "result", id: m.id, placements });

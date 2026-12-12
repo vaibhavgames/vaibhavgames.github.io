@@ -72,3 +72,26 @@ test("ChessEngine detects stalemate", () => {
   assert.equal(game.status, "stalemate");
   assert.equal(game.winner, null);
 });
+
+test("ChessEngine exports PIECE_NAMES, moveToUci, and gameToUciPosition", () => {
+  assert.equal(ChessEngine.PIECE_NAMES.N, "Knight");
+  assert.equal(ChessEngine.PIECE_NAMES.Q, "Queen");
+
+  const game = ChessEngine.createGame();
+  assert.equal(ChessEngine.gameToUciPosition(game), "position startpos");
+  playSan(game, ["e4", "e5", "Nf3"]);
+  assert.equal(
+    ChessEngine.gameToUciPosition(game),
+    "position startpos moves e2e4 e7e5 g1f3"
+  );
+
+  const customFen = "4k3/P7/8/8/8/8/8/4K3 w - - 0 1";
+  const promoGame = ChessEngine.createGame(customFen);
+  const promoMove = ChessEngine.uciToMove(promoGame, "a7a8n");
+  assert.equal(ChessEngine.moveToUci(promoMove), "a7a8n");
+  ChessEngine.makeMove(promoGame, promoMove, true);
+  assert.equal(
+    ChessEngine.gameToUciPosition(promoGame),
+    `position fen ${customFen} moves a7a8n`
+  );
+});

@@ -1,4 +1,5 @@
-const CACHE_NAME = 'vaibhav-games-v10';
+const CACHE_NAME = 'vaibhav-games-v11';
+const ENGINE_CACHE_NAME = 'vaibhav-games-engines-v1';
 
 const PRECACHE_URLS = [
   './',
@@ -62,12 +63,42 @@ self.addEventListener('install', (event) => {
   );
 });
 
+function isEngineUrl(href) {
+  const scope = self.registration.scope;
+  for (const relUrl of ENGINE_URLS) {
+    if (new URL(relUrl, scope).href === href) return true;
+  }
+  return false;
+}
+
+async function migrateEnginesFromOldCaches() {
+  const keys = await caches.keys();
+  const engineCache = await caches.open(ENGINE_CACHE_NAME);
+  const scope = self.registration.scope;
+  for (const key of keys) {
+    if (key === CACHE_NAME || key === ENGINE_CACHE_NAME) continue;
+    const oldCache = await caches.open(key);
+    for (const relUrl of ENGINE_URLS) {
+      const absUrl = new URL(relUrl, scope).href;
+      const alreadyInEngine = await engineCache.match(absUrl);
+      if (!alreadyInEngine) {
+        const oldMatch = await oldCache.match(absUrl);
+        if (oldMatch) {
+          await engineCache.put(absUrl, oldMatch.clone());
+        }
+      }
+    }
+  }
+}
+
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys()
+    migrateEnginesFromOldCaches()
+      .catch(() => {})
+      .then(() => caches.keys())
       .then((keys) => Promise.all(
         keys
-          .filter((key) => key !== CACHE_NAME)
+          .filter((key) => key !== CACHE_NAME && key !== ENGINE_CACHE_NAME)
           .map((key) => caches.delete(key))
       ))
       .then(() => self.clients.claim())
@@ -107,8 +138,10 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  const targetCacheName = isEngineUrl(request.url) ? ENGINE_CACHE_NAME : CACHE_NAME;
+
   event.respondWith(
-    caches.open(CACHE_NAME).then(async (cache) => {
+    caches.open(targetCacheName).then(async (cache) => {
       const cached = await cache.match(request);
 
       const networkPromise = fetch(request)
@@ -136,7 +169,7 @@ self.addEventListener('fetch', (event) => {
 });
 
 async function checkOfflineEnginesStatus() {
-  const cache = await caches.open(CACHE_NAME);
+  const cache = await caches.open(ENGINE_CACHE_NAME);
   let cachedCount = 0;
   for (const relUrl of ENGINE_URLS) {
     const absUrl = new URL(relUrl, self.registration.scope).href;
@@ -149,6 +182,13 @@ async function checkOfflineEnginesStatus() {
 self.addEventListener('message', (event) => {
   const data = event.data || {};
   const port = event.ports && event.ports[0];
+
+  if (data.type === 'GET_ENGINE_CONFIG') {
+    if (port) {
+      port.postMessage({ ok: true, engineCacheName: ENGINE_CACHE_NAME, engineUrls: ENGINE_URLS });
+    }
+    return;
+  }
 
   if (data.type === 'CHECK_OFFLINE_ENGINES') {
     event.waitUntil(
@@ -166,7 +206,7 @@ self.addEventListener('message', (event) => {
   if (data.type === 'CACHE_OFFLINE_ENGINES') {
     event.waitUntil(
       (async () => {
-        const cache = await caches.open(CACHE_NAME);
+        const cache = await caches.open(ENGINE_CACHE_NAME);
         let cachedCount = 0;
         for (const relUrl of ENGINE_URLS) {
           const absUrl = new URL(relUrl, self.registration.scope).href;

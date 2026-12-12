@@ -39,6 +39,7 @@ body {
 }
 
 .site-nav-inner {
+  width: 100%;
   max-width: 1040px;
   margin: 0 auto;
   padding: 12px 20px;
@@ -135,6 +136,13 @@ body {
 
   .page-main {
     padding: 14px 12px 24px;
+  }
+}
+
+@media (max-width: 420px) {
+  .nav-link {
+    font-size: 0.74rem;
+    padding: 5px 7px;
   }
 }
 
@@ -268,6 +276,10 @@ body {
     align-items: center;
     text-align: center;
   }
+}
+
+.nowrap {
+  white-space: nowrap;
 }
 
 .sr-only {
@@ -1253,4 +1265,49 @@ body {
   font-size: 0.7rem;
   font-weight: 700;
   border-radius: 6px;
+}
+
+/* Dark Scrollbars for Scrollable Panels */
+.stats-modal-body,
+.detail-moves-box,
+.hub-recent-list,
+.move-list {
+  color-scheme: dark;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.36) rgba(15, 23, 42, 0.45);
+}
+
+.stats-modal-body::-webkit-scrollbar,
+.detail-moves-box::-webkit-scrollbar,
+.hub-recent-list::-webkit-scrollbar,
+.move-list::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.stats-modal-body::-webkit-scrollbar-track,
+.detail-moves-box::-webkit-scrollbar-track,
+.hub-recent-list::-webkit-scrollbar-track,
+.move-list::-webkit-scrollbar-track {
+  background: rgba(15, 23, 42, 0.45);
+  border-radius: 999px;
+}
+
+.stats-modal-body::-webkit-scrollbar-thumb,
+.detail-moves-box::-webkit-scrollbar-thumb,
+.hub-recent-list::-webkit-scrollbar-thumb,
+.move-list::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.32);
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+
+.stats-modal-body::-webkit-scrollbar-thumb:hover,
+.detail-moves-box::-webkit-scrollbar-thumb:hover,
+.hub-recent-list::-webkit-scrollbar-thumb:hover,
+.move-list::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.5);
+  border: 2px solid transparent;
+  background-clip: content-box;
 }

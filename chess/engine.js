@@ -4,6 +4,14 @@
   const START_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 
   const FILES = ["a", "b", "c", "d", "e", "f", "g", "h"];
+  const PIECE_NAMES = {
+    P: "Pawn",
+    N: "Knight",
+    B: "Bishop",
+    R: "Rook",
+    Q: "Queen",
+    K: "King",
+  };
   const PIECE_VALUES = {
     P: 100,
     N: 320,
@@ -151,6 +159,7 @@
     };
 
     const game = {
+      startFen: fen.trim(),
       board,
       turn: turn === "b" ? "b" : "w",
       castling,
@@ -926,6 +935,21 @@
     return `${rows.join("/")} ${game.turn} ${castling} ${ep} ${game.halfmoveClock} ${game.fullmoveNumber}`;
   }
 
+  function moveToUci(move) {
+    if (!move) return "";
+    const base = `${squareName(move.from)}${squareName(move.to)}`;
+    return move.promotion ? base + move.promotion.toLowerCase() : base;
+  }
+
+  function gameToUciPosition(game) {
+    const startFen = (game && game.startFen ? game.startFen : START_FEN).trim();
+    const prefix = startFen === START_FEN ? "position startpos" : `position fen ${startFen}`;
+    const uciMoves = Array.isArray(game && game.history)
+      ? game.history.map((h) => moveToUci(h && h.move)).filter(Boolean)
+      : [];
+    return uciMoves.length > 0 ? `${prefix} moves ${uciMoves.join(" ")}` : prefix;
+  }
+
   function uciToMove(game, uciStr) {
     if (!uciStr || typeof uciStr !== "string" || uciStr.length < 4) return null;
     const from = parseSquare(uciStr.slice(0, 2));
@@ -981,6 +1005,7 @@
   const api = {
     START_FEN,
     FILES,
+    PIECE_NAMES,
     PIECE_VALUES,
     createGame,
     squareToCoords,
@@ -996,6 +1021,8 @@
     chooseAiMove,
     evaluateBoard,
     gameToFen,
+    moveToUci,
+    gameToUciPosition,
     uciToMove,
   };
 

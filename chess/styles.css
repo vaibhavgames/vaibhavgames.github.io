@@ -184,37 +184,6 @@
   z-index: 5;
 }
 
-.coord-rank,
-.coord-file {
-  position: absolute;
-  font-size: 0.65rem;
-  font-weight: 700;
-  line-height: 1;
-  pointer-events: none;
-  z-index: 1;
-  opacity: 0.78;
-}
-
-.coord-rank {
-  top: 4px;
-  left: 5px;
-}
-
-.coord-file {
-  bottom: 4px;
-  right: 5px;
-}
-
-.square.light .coord-rank,
-.square.light .coord-file {
-  color: #334155;
-}
-
-.square.dark .coord-rank,
-.square.dark .coord-file {
-  color: #e2e8f0;
-}
-
 .piece {
   width: 80%;
   height: 80%;

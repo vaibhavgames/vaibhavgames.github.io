@@ -67,19 +67,19 @@
         <div class="board-frame">
           <div class="board" id="board" role="grid" aria-label="Tic-Tac-Toe board">
             <div class="board-row" role="row">
-              <button type="button" class="cell" role="gridcell" data-index="0" aria-label="Row 1, Column 1, empty"></button>
-              <button type="button" class="cell" role="gridcell" data-index="1" aria-label="Row 1, Column 2, empty"></button>
-              <button type="button" class="cell" role="gridcell" data-index="2" aria-label="Row 1, Column 3, empty"></button>
+              <button type="button" class="cell" role="gridcell" data-index="0" data-square="0" aria-label="Row 1, Column 1, empty"></button>
+              <button type="button" class="cell" role="gridcell" data-index="1" data-square="1" aria-label="Row 1, Column 2, empty"></button>
+              <button type="button" class="cell" role="gridcell" data-index="2" data-square="2" aria-label="Row 1, Column 3, empty"></button>
             </div>
             <div class="board-row" role="row">
-              <button type="button" class="cell" role="gridcell" data-index="3" aria-label="Row 2, Column 1, empty"></button>
-              <button type="button" class="cell" role="gridcell" data-index="4" aria-label="Row 2, Column 2, empty"></button>
-              <button type="button" class="cell" role="gridcell" data-index="5" aria-label="Row 2, Column 3, empty"></button>
+              <button type="button" class="cell" role="gridcell" data-index="3" data-square="3" aria-label="Row 2, Column 1, empty"></button>
+              <button type="button" class="cell" role="gridcell" data-index="4" data-square="4" aria-label="Row 2, Column 2, empty"></button>
+              <button type="button" class="cell" role="gridcell" data-index="5" data-square="5" aria-label="Row 2, Column 3, empty"></button>
             </div>
             <div class="board-row" role="row">
-              <button type="button" class="cell" role="gridcell" data-index="6" aria-label="Row 3, Column 1, empty"></button>
-              <button type="button" class="cell" role="gridcell" data-index="7" aria-label="Row 3, Column 2, empty"></button>
-              <button type="button" class="cell" role="gridcell" data-index="8" aria-label="Row 3, Column 3, empty"></button>
+              <button type="button" class="cell" role="gridcell" data-index="6" data-square="6" aria-label="Row 3, Column 1, empty"></button>
+              <button type="button" class="cell" role="gridcell" data-index="7" data-square="7" aria-label="Row 3, Column 2, empty"></button>
+              <button type="button" class="cell" role="gridcell" data-index="8" data-square="8" aria-label="Row 3, Column 3, empty"></button>
             </div>
           </div>
         </div>
@@ -177,6 +177,7 @@
   <script src="../storage.js"></script>
   <script src="../replay.js"></script>
   <script src="../history-ui.js"></script>
+  <script src="../board-nav.js"></script>
   <script src="script.js"></script>
 </body>
 </html>

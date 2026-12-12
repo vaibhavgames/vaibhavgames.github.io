@@ -45,6 +45,20 @@
     return { played: 0, wins: 0, losses: 0, draws: 0 };
   }
 
+  function createEmptyVariantBucket() {
+    return {
+      played: 0,
+      aiPlayed: 0,
+      wins: 0,
+      losses: 0,
+      draws: 0,
+      pvpPlayed: 0,
+      p1Wins: 0,
+      p2Wins: 0,
+      pvpDraws: 0,
+    };
+  }
+
   function createEmptyGameStats(gameId) {
     const base = {
       gamesPlayed: 0,
@@ -76,8 +90,8 @@
 
     if (gameId === "draughts") {
       base.byVariant = {
-        english: createEmptyModeBucket(),
-        international: createEmptyModeBucket(),
+        english: createEmptyVariantBucket(),
+        international: createEmptyVariantBucket(),
       };
     }
 
@@ -163,7 +177,11 @@
 
     if (rawStats.byVariant && typeof rawStats.byVariant === "object") {
       for (const [variantKey, variantVal] of Object.entries(rawStats.byVariant)) {
-        fresh.byVariant[variantKey] = mergeBucket(createEmptyModeBucket(), variantVal);
+        const vb = mergeBucket(createEmptyVariantBucket(), variantVal);
+        if (vb.aiPlayed === 0 && vb.pvpPlayed === 0 && (vb.wins + vb.losses + vb.draws) > 0) {
+          vb.aiPlayed = vb.wins + vb.losses + vb.draws;
+        }
+        fresh.byVariant[variantKey] = vb;
       }
     }
 
@@ -456,13 +474,21 @@
 
     if (record.variant) {
       if (!stats.byVariant[record.variant]) {
-        stats.byVariant[record.variant] = createEmptyModeBucket();
+        stats.byVariant[record.variant] = createEmptyVariantBucket();
       }
       const vb = stats.byVariant[record.variant];
       vb.played += 1;
-      if (record.outcomeForUser === "win") vb.wins += 1;
-      else if (record.outcomeForUser === "loss") vb.losses += 1;
-      else if (record.outcomeForUser === "draw") vb.draws += 1;
+      if (mode === "ai") {
+        vb.aiPlayed += 1;
+        if (record.outcomeForUser === "win") vb.wins += 1;
+        else if (record.outcomeForUser === "loss") vb.losses += 1;
+        else vb.draws += 1;
+      } else {
+        vb.pvpPlayed += 1;
+        if (record.outcomeForUser === "p1_win") vb.p1Wins += 1;
+        else if (record.outcomeForUser === "p2_win") vb.p2Wins += 1;
+        else vb.pvpDraws += 1;
+      }
     }
 
     const entry = {

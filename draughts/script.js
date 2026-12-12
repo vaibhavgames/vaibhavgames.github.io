@@ -1137,6 +1137,9 @@
   function startNewGame() {
     exitReplayMode(false);
     if (resignConfirm) resignConfirm.reset();
+    if (HistoryUI && typeof HistoryUI.resetCopyFeedback === "function") {
+      HistoryUI.resetCopyFeedback(copyPdnBtn, "PDN");
+    }
     cancelPendingAi();
     state.isAiThinking = false;
     clearSelection();

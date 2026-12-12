@@ -1,7 +1,7 @@
 (function (root) {
   "use strict";
 
-  const FALLBACK_CACHE = "vaibhav-games-v10";
+  const ENGINE_CACHE_NAME = "vaibhav-games-engines-v1";
   const ENGINE_URLS = [
     "arimaa/engines/sharp.js",
     "arimaa/engines/sharp.wasm",
@@ -42,6 +42,20 @@
     }
   }
 
+  async function getEngineConfig(sw) {
+    if (sw) {
+      try {
+        const cfg = await postSwRpc(sw, { type: "GET_ENGINE_CONFIG" });
+        if (cfg && cfg.ok && cfg.engineCacheName && Array.isArray(cfg.engineUrls)) {
+          return { cacheName: cfg.engineCacheName, urls: cfg.engineUrls };
+        }
+      } catch {
+        // Fallback to local constants below.
+      }
+    }
+    return { cacheName: ENGINE_CACHE_NAME, urls: ENGINE_URLS };
+  }
+
   async function checkOfflineEngines() {
     const sw = await getActiveSw();
     if (sw) {
@@ -55,10 +69,11 @@
     if (typeof caches === "undefined") {
       return { ok: false, cachedCount: 0, totalCount: ENGINE_URLS.length, ready: false, supported: false };
     }
+    const { cacheName, urls } = await getEngineConfig(sw);
     const scope = getScopeUrl();
-    const cache = await caches.open(FALLBACK_CACHE);
+    const cache = await caches.open(cacheName);
     let cachedCount = 0;
-    for (const rel of ENGINE_URLS) {
+    for (const rel of urls) {
       const match = await cache.match(new URL(rel, scope).href);
       if (match) cachedCount += 1;
     }
@@ -66,12 +81,13 @@
       ok: true,
       supported: true,
       cachedCount,
-      totalCount: ENGINE_URLS.length,
-      ready: cachedCount === ENGINE_URLS.length,
+      totalCount: urls.length,
+      ready: cachedCount === urls.length,
     };
   }
 
   async function cacheOfflineEngines(onProgress) {
+    let sw = null;
     if ("serviceWorker" in navigator) {
       const progressListener = (event) => {
         const data = event.data || {};
@@ -81,7 +97,7 @@
       };
       navigator.serviceWorker.addEventListener("message", progressListener);
       try {
-        const sw = await getActiveSw();
+        sw = await getActiveSw();
         if (sw) {
           const res = await postSwRpc(sw, { type: "CACHE_OFFLINE_ENGINES" });
           if (res && res.ok) return res;
@@ -97,10 +113,11 @@
       return { ok: false, error: "Offline Cache API is unavailable in this browser." };
     }
 
+    const { cacheName, urls } = await getEngineConfig(sw);
     const scope = getScopeUrl();
-    const cache = await caches.open(FALLBACK_CACHE);
+    const cache = await caches.open(cacheName);
     let cachedCount = 0;
-    for (const rel of ENGINE_URLS) {
+    for (const rel of urls) {
       const url = new URL(rel, scope).href;
       const existing = await cache.match(url);
       if (!existing) {
@@ -112,13 +129,13 @@
       }
       cachedCount += 1;
       if (typeof onProgress === "function") {
-        onProgress(cachedCount, ENGINE_URLS.length);
+        onProgress(cachedCount, urls.length);
       }
     }
-    return { ok: true, cachedCount, totalCount: ENGINE_URLS.length, ready: true };
+    return { ok: true, cachedCount, totalCount: urls.length, ready: true };
   }
 
-  if ("serviceWorker" in navigator) {
+  if (typeof navigator !== "undefined" && "serviceWorker" in navigator && typeof window !== "undefined") {
     window.addEventListener("load", () => {
       const manifestLink = document.querySelector('link[rel="manifest"]');
       const swUrl = manifestLink ? new URL("sw.js", manifestLink.href).href : "/sw.js";
@@ -128,8 +145,15 @@
     });
   }
 
-  root.VaibhavPWA = {
+  const api = {
+    ENGINE_CACHE_NAME,
+    ENGINE_URLS,
     checkOfflineEngines,
     cacheOfflineEngines,
   };
+
+  if (typeof module !== "undefined" && module.exports) {
+    module.exports = api;
+  }
+  root.VaibhavPWA = api;
 })(typeof window !== "undefined" ? window : globalThis);
