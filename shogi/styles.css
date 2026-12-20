@@ -1,5 +1,5 @@
 .shogi-stage {
-  width: min(100%, 540px);
+  width: min(100%, 560px, calc(100vh - 190px));
   margin: 0 auto;
   display: flex;
   flex-direction: column;
@@ -129,26 +129,49 @@
 }
 
 .koma {
+  position: relative;
   width: 82%;
   height: 88%;
-  background: linear-gradient(180deg, #fae8be 0%, #e4c17a 100%);
-  clip-path: polygon(50% 3%, 90% 24%, 95% 96%, 5% 96%, 10% 24%);
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 2px 3px rgba(0, 0, 0, 0.35);
   color: #1c160d;
   font-weight: 800;
   pointer-events: none;
   padding-top: 10%;
+  filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.35));
 }
 
-.koma.gote {
+.koma::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, #fae8be 0%, #e4c17a 100%);
+  clip-path: polygon(50% 3%, 90% 24%, 95% 96%, 5% 96%, 10% 24%);
+  z-index: 0;
+}
+
+.koma > span {
+  position: relative;
+  z-index: 1;
+}
+
+.koma.gote:not(.intl) {
   transform: rotate(180deg);
 }
 
-.koma.promo .koma-kanji {
+.koma.gote.intl {
+  padding-top: 0;
+  padding-bottom: 10%;
+}
+
+.koma.gote.intl::before {
+  transform: rotate(180deg);
+}
+
+.koma.promo .koma-kanji,
+.koma.promo .koma-sub {
   color: #b42318;
 }
 
@@ -157,11 +180,16 @@
   line-height: 1;
 }
 
+.koma.intl .koma-kanji {
+  font-size: clamp(0.9rem, 2.2vw, 1.35rem);
+  letter-spacing: -0.02em;
+}
+
 .koma-sub {
-  font-size: 0.46rem;
+  font-size: clamp(0.42rem, 0.72vw, 0.54rem);
   font-weight: 700;
-  color: rgba(28, 22, 13, 0.65);
-  letter-spacing: 0.02em;
+  color: rgba(28, 22, 13, 0.72);
+  letter-spacing: 0.01em;
   line-height: 1;
   margin-top: 1px;
 }

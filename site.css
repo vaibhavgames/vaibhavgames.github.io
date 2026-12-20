@@ -797,6 +797,14 @@ html[data-theme="light"] .engine-level-badge.loading {
   min-width: 0;
 }
 
+.board-panel {
+  width: 100%;
+}
+
+.board-frame {
+  width: 100%;
+}
+
 .round-table {
   display: flex;
   flex-direction: column;

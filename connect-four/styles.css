@@ -1,5 +1,5 @@
 .c4-stage {
-  width: min(100%, 560px);
+  width: min(100%, 580px, calc(100vh - 140px));
   margin: 0 auto;
   display: flex;
   flex-direction: column;

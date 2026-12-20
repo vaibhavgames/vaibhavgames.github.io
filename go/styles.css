@@ -1,5 +1,5 @@
 .go-board {
-  width: min(100%, 540px);
+  width: min(100%, 580px, calc(100vh - 130px));
   aspect-ratio: 1 / 1;
   margin: 0 auto;
   display: grid;

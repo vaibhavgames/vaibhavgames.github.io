@@ -39,6 +39,7 @@
   const diffBtns = Array.from(document.querySelectorAll("[data-difficulty]"));
   const colorBtns = Array.from(document.querySelectorAll("[data-color]"));
   const clockBtns = Array.from(document.querySelectorAll("[data-clock]"));
+  const pieceBtns = Array.from(document.querySelectorAll("[data-pieces]"));
   const difficultyGroup = document.getElementById("difficulty-group");
   const colorGroup = document.getElementById("color-group");
   const engineLevelBadge = document.getElementById("engine-level-badge");
@@ -60,8 +61,26 @@
   let difficulty = Storage ? Storage.normalizeDifficulty(prefs.difficulty, "4") : "4";
   let humanColor = prefs.humanColor === "w" ? "w" : "b";
   let timeControl = ClockMod ? ClockMod.normalizeTimeControl(prefs.timeControl || "off") : "off";
+  let pieceSet = prefs.pieceSet === "kanji" ? "kanji" : "english";
   let soundEnabled = Storage ? Storage.isSoundEnabled() : true;
   let flipped = mode === "ai" && humanColor === "w";
+
+  const ENGLISH_SHORT = {
+    K: "King",
+    R: "Rook",
+    B: "Bish",
+    G: "Gold",
+    S: "Silv",
+    N: "Kngt",
+    L: "Lanc",
+    P: "Pawn",
+    "+R": "Drag",
+    "+B": "Hors",
+    "+S": "+Silv",
+    "+N": "+Kngt",
+    "+L": "+Lanc",
+    "+P": "Tokin",
+  };
 
   let game = Engine.createGame();
   let legalMovesCache = Engine.getLegalMoves(game);
@@ -137,7 +156,7 @@
 
   function savePrefs() {
     if (!Storage) return;
-    Storage.savePreferences(GAME_ID, { mode, difficulty, humanColor, timeControl, soundEnabled });
+    Storage.savePreferences(GAME_ID, { mode, difficulty, humanColor, timeControl, pieceSet, soundEnabled });
   }
 
   function isHumanTurn() {
@@ -207,6 +226,11 @@
       b.classList.toggle("active", active);
       b.setAttribute("aria-pressed", String(active));
       b.disabled = locked;
+    });
+    pieceBtns.forEach((b) => {
+      const active = b.dataset.pieces === pieceSet;
+      b.classList.toggle("active", active);
+      b.setAttribute("aria-pressed", String(active));
     });
     difficultyGroup.classList.toggle("hidden", mode !== "ai");
     difficultyGroup.classList.toggle("is-locked", locked && mode === "ai");
@@ -288,9 +312,13 @@
       const isSelected = interactive && selectedHandType === type && color === game.turn;
       if (isSelected) btn.classList.add("selected");
       btn.disabled = !interactive || color !== game.turn;
-      btn.innerHTML = `${Engine.KANJI[type]} <span>${type}</span>${
-        counts.get(type) > 1 ? `<span class="hand-count">${counts.get(type)}</span>` : ""
-      }`;
+      btn.innerHTML = pieceSet === "kanji"
+        ? `${Engine.KANJI[type]} <span>${type}</span>${
+            counts.get(type) > 1 ? `<span class="hand-count">${counts.get(type)}</span>` : ""
+          }`
+        : `<span>${type}</span>${
+            counts.get(type) > 1 ? `<span class="hand-count">${counts.get(type)}</span>` : ""
+          }`;
       btn.setAttribute("aria-label", `Drop ${Engine.PIECE_NAMES[type]} (${counts.get(type)})`);
       if (!btn.disabled) {
         btn.addEventListener("click", () => {
@@ -367,15 +395,17 @@
 
         if (piece) {
           const isBottomFacing = flipped ? piece.color === "w" : piece.color === "b";
+          const isIntl = pieceSet !== "kanji";
+          const key = piece.promoted ? `+${piece.type}` : piece.type;
           const koma = document.createElement("span");
-          koma.className = `koma${isBottomFacing ? "" : " gote"}${piece.promoted ? " promo" : ""}`;
-          const kanji = document.createElement("span");
-          kanji.className = "koma-kanji";
-          kanji.textContent = Engine.pieceKanji(piece);
+          koma.className = `koma${isBottomFacing ? "" : " gote"}${piece.promoted ? " promo" : ""}${isIntl ? " intl" : ""}`;
+          const mainLabel = document.createElement("span");
+          mainLabel.className = "koma-kanji";
+          mainLabel.textContent = isIntl ? key : Engine.pieceKanji(piece);
           const sub = document.createElement("span");
           sub.className = "koma-sub";
-          sub.textContent = piece.promoted ? `+${piece.type}` : piece.type;
-          koma.append(kanji, sub);
+          sub.textContent = isIntl ? (ENGLISH_SHORT[key] || "") : key;
+          koma.append(mainLabel, sub);
           btn.appendChild(koma);
         }
 
@@ -785,6 +815,14 @@
     if (matchClock) matchClock.setPreset(timeControl);
     renderControls();
     renderClocks();
+  }));
+
+  pieceBtns.forEach((b) => b.addEventListener("click", () => {
+    pieceSet = b.dataset.pieces === "kanji" ? "kanji" : "english";
+    savePrefs();
+    renderControls();
+    renderBoard();
+    renderHands();
   }));
 
   undoBtn.addEventListener("click", handleUndo);
