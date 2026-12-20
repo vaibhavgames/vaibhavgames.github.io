@@ -1,0 +1,9 @@
+{
+  "install": "command -v node >/dev/null || { echo 'Node.js 22+ is required for tests.' >&2; exit 1; }; command -v python3 >/dev/null || { echo 'Python 3 is required for the local static server.' >&2; exit 1; }; if ! { [ -n \"${CHROME_PATH:-}\" ] && [ -x \"$CHROME_PATH\" ]; } && [ ! -x /usr/bin/google-chrome ] && [ ! -x /usr/bin/chromium ] && [ ! -x /usr/bin/chromium-browser ]; then sudo apt-get update && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends chromium; fi; node --version && python3 --version && { [ -n \"${CHROME_PATH:-}\" ] && [ -x \"$CHROME_PATH\" ] && \"$CHROME_PATH\" --version || /usr/bin/google-chrome --version 2>/dev/null || /usr/bin/chromium --version 2>/dev/null || /usr/bin/chromium-browser --version 2>/dev/null; }",
+  "terminals": [
+    {
+      "name": "Static Server",
+      "command": "python3 -m http.server 8000"
+    }
+  ]
+}
