@@ -99,6 +99,10 @@
               <button type="button" class="seg-btn" data-difficulty="8" aria-pressed="false" title="Level 8 — Grandmaster (Max)">8</button>
             </div>
             <span class="level-lock-note hidden" id="difficulty-lock-note">Locked mid-game — new game to change</span>
+            <div class="rating-matchup-row" id="rating-matchup-row" aria-live="polite">
+              <span class="rating-chip" id="player-rating-chip">You <strong>1500?</strong></span>
+              <span class="rating-chip" id="engine-rating-chip">Lvl 4 <strong>1500</strong></span>
+            </div>
           </div>
 
           <div class="control-group" id="color-group">
@@ -134,6 +138,7 @@
           <div class="player-identity">
             <span class="player-swatch swatch-black" id="top-swatch"></span>
             <span class="player-name" id="top-name">AI (Black)</span>
+            <span class="player-rating hidden" id="top-rating"></span>
           </div>
           <div class="player-strip-meta">
             <div class="captured-row" id="top-captured" aria-label="Captured pieces"></div>
@@ -171,6 +176,7 @@
           <div class="player-identity">
             <span class="player-swatch swatch-white" id="bottom-swatch"></span>
             <span class="player-name" id="bottom-name">You (White)</span>
+            <span class="player-rating hidden" id="bottom-rating"></span>
           </div>
           <div class="player-strip-meta">
             <div class="captured-row" id="bottom-captured" aria-label="Captured pieces"></div>
@@ -196,6 +202,7 @@
     </div>
   </footer>
 
+  <script src="../glicko2.js"></script>
   <script src="../storage.js"></script>
   <script src="../replay.js"></script>
   <script src="../history-ui.js"></script>

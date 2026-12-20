@@ -1,4 +1,4 @@
-const CACHE_NAME = 'vaibhav-games-v15';
+const CACHE_NAME = 'vaibhav-games-v16';
 const ENGINE_CACHE_NAME = 'vaibhav-games-engines-v1';
 
 const PRECACHE_URLS = [
@@ -11,6 +11,7 @@ const PRECACHE_URLS = [
   'clock.js',
   'board-drag.js',
   'board-nav.js',
+  'glicko2.js',
   'storage.js',
   'replay.js',
   'history-ui.js',

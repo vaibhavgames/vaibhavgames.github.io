@@ -3,6 +3,7 @@
 
   const Engine = window.DraughtsEngine;
   const Storage = window.VaibhavStorage || null;
+  const Glicko2 = window.VaibhavGlicko2 || null;
   const HistoryUI = window.VaibhavHistoryUI || null;
   const Replay = window.VaibhavReplay || null;
   const BoardNav = window.VaibhavBoardNav || null;
@@ -69,6 +70,7 @@
     audioCtx: null,
     startedAt: Date.now(),
     recorded: false,
+    lastRatingChange: null,
     replay: null, // { entry, timeline, player, bar, frame, index }
   };
 
@@ -89,6 +91,10 @@
   const bottomCapturedEl = document.getElementById("bottom-captured");
   const topClockEl = document.getElementById("top-clock");
   const bottomClockEl = document.getElementById("bottom-clock");
+  const topRatingEl = document.getElementById("top-rating");
+  const bottomRatingEl = document.getElementById("bottom-rating");
+  const playerRatingChip = document.getElementById("player-rating-chip");
+  const engineRatingChip = document.getElementById("engine-rating-chip");
   const difficultyGroup = document.getElementById("difficulty-group");
   const difficultyLockNote = document.getElementById("difficulty-lock-note");
   const engineLevelBadge = document.getElementById("engine-level-badge");
@@ -220,7 +226,7 @@
       }
     }
 
-    Storage.recordCompletedGame(GAME_ID, {
+    const entry = Storage.recordCompletedGame(GAME_ID, {
       variant: g.variant,
       mode: state.mode,
       difficulty: state.mode === "ai" ? state.difficulty : null,
@@ -239,6 +245,9 @@
       startedAt: state.startedAt,
       endedAt: Date.now(),
     });
+    if (entry && entry.ratingChange) {
+      state.lastRatingChange = entry.ratingChange;
+    }
   }
 
   function colorName(color) {
@@ -328,6 +337,96 @@
     });
   }
 
+  function formatRatingVal(ratingObj) {
+    if (Glicko2 && typeof Glicko2.formatRating === "function") return Glicko2.formatRating(ratingObj);
+    const r = Math.round(Number.isFinite(ratingObj?.rating) ? ratingObj.rating : 1500);
+    return (Number.isFinite(ratingObj?.rd) ? ratingObj.rd : 500) > 110 ? `${r}?` : String(r);
+  }
+
+  function deltaBadgeHtml(delta) {
+    if (!Number.isFinite(delta)) return "";
+    const rounded = Math.round(delta);
+    const cls = rounded > 0 ? "up" : rounded < 0 ? "down" : "flat";
+    const text = rounded > 0 ? `+${rounded}` : String(rounded);
+    return `<span class="rating-delta ${cls}">${text}</span>`;
+  }
+
+  function renderRatings() {
+    if (!Storage || typeof Storage.getPlayerRating !== "function") return;
+    const r = state.replay;
+    const cfg = r ? Engine.getVariantConfig("international") : state.game.config;
+    const mode = r ? r.entry.mode : state.mode;
+    const humanColor = r ? r.entry.humanSide : state.humanColor;
+    const first = cfg.firstTurn;
+    const second = first === "w" ? "b" : "w";
+    const topColor = state.flipped ? first : second;
+    const bottomColor = state.flipped ? second : first;
+
+    if (mode !== "ai") {
+      if (topRatingEl) topRatingEl.classList.add("hidden");
+      if (bottomRatingEl) bottomRatingEl.classList.add("hidden");
+      return;
+    }
+
+    if (r) {
+      const rc = r.entry.ratingChange;
+      if (rc) {
+        const setReplayEl = (el, side) => {
+          if (!el) return;
+          const isHuman = side === humanColor;
+          const val = isHuman ? rc.playerAfter : rc.engineAfter;
+          const d = isHuman ? rc.playerDelta : rc.engineDelta;
+          el.innerHTML = `${val}${deltaBadgeHtml(d)}`;
+          el.classList.remove("hidden");
+        };
+        setReplayEl(topRatingEl, topColor);
+        setReplayEl(bottomRatingEl, bottomColor);
+      } else {
+        if (topRatingEl) topRatingEl.classList.add("hidden");
+        if (bottomRatingEl) bottomRatingEl.classList.add("hidden");
+      }
+      return;
+    }
+
+    const pRating = Storage.getPlayerRating(GAME_ID);
+    const eRating = Storage.getEngineRating(GAME_ID, state.difficulty);
+    const rc = state.game.status !== "playing" ? state.lastRatingChange : null;
+
+    const setLiveEl = (el, side) => {
+      if (!el) return;
+      const isHuman = side === humanColor;
+      const rObj = isHuman ? pRating : eRating;
+      const d = rc ? (isHuman ? rc.playerDelta : rc.engineDelta) : null;
+      el.innerHTML = `${formatRatingVal(rObj)}${deltaBadgeHtml(d)}`;
+      el.title = rObj ? `Glicko-2 rating (RD ±${Math.round(rObj.rd)})` : "";
+      el.classList.remove("hidden");
+    };
+    setLiveEl(topRatingEl, topColor);
+    setLiveEl(bottomRatingEl, bottomColor);
+
+    if (playerRatingChip && pRating) {
+      const pd = rc ? deltaBadgeHtml(rc.playerDelta) : "";
+      playerRatingChip.innerHTML = `You <strong>${formatRatingVal(pRating)}</strong>${pd}`;
+      playerRatingChip.title = `Your Glicko-2 rating (RD ±${Math.round(pRating.rd)})`;
+    }
+    if (engineRatingChip && eRating) {
+      const ed = rc ? deltaBadgeHtml(rc.engineDelta) : "";
+      engineRatingChip.innerHTML = `Lvl ${state.difficulty} <strong>${formatRatingVal(eRating)}</strong>${ed}`;
+      engineRatingChip.title = `Engine Glicko-2 rating (RD ±${Math.round(eRating.rd)})`;
+    }
+
+    const allEngine = Storage.getAllEngineRatings(GAME_ID);
+    if (allEngine) {
+      difficultyButtons.forEach((btn) => {
+        if (!btn.dataset.baseTitle) btn.dataset.baseTitle = btn.title || "";
+        const er = allEngine[btn.dataset.difficulty];
+        if (er) {
+          btn.title = `${btn.dataset.baseTitle} • Rating ${formatRatingVal(er)}`;
+        }
+      });
+    }
+  }
+
   function renderPlayersAndCaptured() {
     const r = state.replay;
     const cfg = r
@@ -375,6 +474,7 @@
     renderCap(topCapturedEl, topColor);
     renderCap(bottomCapturedEl, bottomColor);
     renderClocks();
+    renderRatings();
   }
 
   function renderClocks() {
@@ -1184,6 +1284,7 @@
     state.flipped = state.mode === "ai" && state.humanColor !== state.game.config.firstTurn;
     state.startedAt = Date.now();
     state.recorded = false;
+    state.lastRatingChange = null;
     persistActiveGame();
     renderAll();
     scheduleAiIfNeeded();
@@ -1309,6 +1410,7 @@
   bindSegmented("[data-mode]", "mode", "mode", startNewGame);
   bindSegmented("[data-difficulty]", "difficulty", "difficulty", () => {
     renderControls();
+    renderRatings();
     if (state.game.history.length === 0) {
       scheduleAiIfNeeded();
     }
@@ -1454,6 +1556,7 @@
       HistoryUI.openGameModal(GAME_ID, {
         initialTab: "stats",
         onReplayOnBoard: enterReplayMode,
+        onUpdate: renderAll,
       });
     });
   }

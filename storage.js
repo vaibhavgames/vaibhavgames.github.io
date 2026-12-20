@@ -4,6 +4,11 @@
   const STORAGE_KEY = "vaibhav_games_data_v1";
   const LEGACY_TTT_KEY = "vaibhav_ttt_scores_v1";
   const MAX_HISTORY_PER_GAME = 100;
+  const MAX_RATING_HISTORY = 100;
+
+  const Glicko2 =
+    root.VaibhavGlicko2 ||
+    (typeof require === "function" ? require("./glicko2.js") : null);
 
   const GAME_META = {
     arimaa: { id: "arimaa", name: "Arimaa", icon: "🐘", path: "arimaa/" },
@@ -59,6 +64,16 @@
     };
   }
 
+  function createDefaultEngineRatings(gameId) {
+    const out = {};
+    for (const diff of DIFFICULTY_LEVELS) {
+      out[diff] = Glicko2
+        ? Glicko2.createEngineRating(gameId, diff)
+        : { rating: 1500, rd: 150, vol: 0.09, games: 0, lastDelta: null, updatedAt: null };
+    }
+    return out;
+  }
+
   function createEmptyGameStats(gameId) {
     const base = {
       gamesPlayed: 0,
@@ -71,6 +86,11 @@
       currentStreak: 0,
       bestStreak: 0,
       lastPlayedAt: null,
+      rating: Glicko2
+        ? Glicko2.createPlayerRating()
+        : { rating: 1500, rd: 500, vol: 0.09, games: 0, peakRating: 1500, lastDelta: null, updatedAt: null },
+      engineRatings: createDefaultEngineRatings(gameId),
+      ratingHistory: [],
       byMode: {
         ai: createEmptyModeBucket(),
         pvp: { played: 0, p1Wins: 0, p2Wins: 0, draws: 0 },
@@ -156,6 +176,31 @@
     }
     if (Number.isFinite(rawStats.lastPlayedAt)) {
       fresh.lastPlayedAt = rawStats.lastPlayedAt;
+    }
+
+    if (Glicko2) {
+      fresh.rating = Glicko2.normalizeRating(rawStats.rating, fresh.rating);
+      if (rawStats.engineRatings && typeof rawStats.engineRatings === "object") {
+        for (const diff of DIFFICULTY_LEVELS) {
+          fresh.engineRatings[diff] = Glicko2.normalizeRating(
+            rawStats.engineRatings[diff],
+            fresh.engineRatings[diff]
+          );
+        }
+      }
+    }
+    if (Array.isArray(rawStats.ratingHistory)) {
+      fresh.ratingHistory = rawStats.ratingHistory
+        .filter((pt) => pt && typeof pt === "object" && Number.isFinite(pt.rating))
+        .slice(-MAX_RATING_HISTORY)
+        .map((pt) => ({
+          ts: Number.isFinite(pt.ts) ? pt.ts : 0,
+          rating: Math.round(pt.rating),
+          rd: Number.isFinite(pt.rd) ? Math.round(pt.rd) : 500,
+          delta: Number.isFinite(pt.delta) ? Math.round(pt.delta) : 0,
+          diff: pt.diff ? String(pt.diff) : null,
+          outcome: pt.outcome || "draw",
+        }));
     }
 
     if (rawStats.byMode && typeof rawStats.byMode === "object") {
@@ -381,6 +426,38 @@
     return store.stats[gameId];
   }
 
+  function getPlayerRating(gameId) {
+    if (!GAME_META[gameId]) return null;
+    const s = getStats(gameId);
+    return s && s.rating ? { ...s.rating } : null;
+  }
+
+  function getEngineRating(gameId, difficulty) {
+    if (!GAME_META[gameId]) return null;
+    const s = getStats(gameId);
+    const key = normalizeDifficulty(difficulty, "4");
+    const r = s && s.engineRatings ? s.engineRatings[key] : null;
+    return r ? { ...r } : null;
+  }
+
+  function getAllEngineRatings(gameId) {
+    if (!GAME_META[gameId]) return null;
+    const s = getStats(gameId);
+    const out = {};
+    for (const diff of DIFFICULTY_LEVELS) {
+      out[diff] = s && s.engineRatings && s.engineRatings[diff]
+        ? { ...s.engineRatings[diff] }
+        : (Glicko2 ? Glicko2.createEngineRating(gameId, diff) : null);
+    }
+    return out;
+  }
+
+  function getRatingHistory(gameId) {
+    if (!GAME_META[gameId]) return [];
+    const s = getStats(gameId);
+    return s && Array.isArray(s.ratingHistory) ? s.ratingHistory.map((pt) => ({ ...pt })) : [];
+  }
+
   function getAllStats() {
     const store = loadStore();
     return store.stats;
@@ -466,6 +543,7 @@
       stats.resignations += 1;
     }
 
+    let ratingChange = null;
     if (mode === "ai") {
       stats.byMode.ai.played += 1;
       const diffBucket = difficulty ? stats.byDifficulty[difficulty] : null;
@@ -488,6 +566,32 @@
         stats.draws += 1;
         stats.byMode.ai.draws += 1;
         if (diffBucket) diffBucket.draws += 1;
+      }
+
+      if (Glicko2 && difficulty && stats.engineRatings && stats.engineRatings[difficulty]) {
+        const playerScore =
+          record.outcomeForUser === "win" ? 1 : record.outcomeForUser === "loss" ? 0 : 0.5;
+        const updated = Glicko2.updatePair(
+          stats.rating,
+          stats.engineRatings[difficulty],
+          playerScore,
+          now
+        );
+        stats.rating = updated.player;
+        stats.engineRatings[difficulty] = updated.engine;
+        ratingChange = updated.ratingChange;
+        if (!Array.isArray(stats.ratingHistory)) stats.ratingHistory = [];
+        stats.ratingHistory.push({
+          ts: now,
+          rating: ratingChange.playerAfter,
+          rd: ratingChange.playerRdAfter,
+          delta: ratingChange.playerDelta,
+          diff: difficulty,
+          outcome: record.outcomeForUser || "draw",
+        });
+        if (stats.ratingHistory.length > MAX_RATING_HISTORY) {
+          stats.ratingHistory = stats.ratingHistory.slice(-MAX_RATING_HISTORY);
+        }
       }
     } else {
       stats.byMode.pvp.played += 1;
@@ -538,6 +642,7 @@
       startedAt,
       endedAt: now,
       durationMs,
+      ratingChange,
     };
 
     store.history[gameId].unshift(entry);
@@ -659,6 +764,10 @@
     getStats,
     getAllStats,
     getAggregateStats,
+    getPlayerRating,
+    getEngineRating,
+    getAllEngineRatings,
+    getRatingHistory,
     getScoreboard,
     setScoreboard,
     recordCompletedGame,

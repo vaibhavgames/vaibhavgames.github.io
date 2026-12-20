@@ -95,6 +95,64 @@
       .replace(/'/g, "&#39;");
   }
 
+  function getGlicko2() {
+    return root.VaibhavGlicko2 || null;
+  }
+
+  function formatRatingText(ratingObj) {
+    const G = getGlicko2();
+    if (G && typeof G.formatRating === "function") return G.formatRating(ratingObj);
+    const r = Math.round(Number.isFinite(ratingObj?.rating) ? ratingObj.rating : 1500);
+    const rd = Number.isFinite(ratingObj?.rd) ? ratingObj.rd : 500;
+    return rd > 110 ? `${r}?` : String(r);
+  }
+
+  function formatDeltaText(delta) {
+    if (!Number.isFinite(delta)) return "";
+    const rounded = Math.round(delta);
+    if (rounded > 0) return `+${rounded}`;
+    return String(rounded);
+  }
+
+  function deltaClass(delta) {
+    if (!Number.isFinite(delta) || Math.round(delta) === 0) return "flat";
+    return delta > 0 ? "up" : "down";
+  }
+
+  function renderDeltaPill(delta) {
+    if (!Number.isFinite(delta)) return "";
+    return `<span class="rating-delta ${deltaClass(delta)}">${escapeHtml(formatDeltaText(delta))}</span>`;
+  }
+
+  function renderRatingSparkline(ratingHistory) {
+    if (!Array.isArray(ratingHistory) || ratingHistory.length === 0) {
+      return "";
+    }
+    const pts = [1500, ...ratingHistory.map((p) => Math.round(p.rating))];
+    if (pts.length < 2) return "";
+    const width = 260;
+    const height = 46;
+    const padX = 4;
+    const padY = 5;
+    const minVal = Math.min(...pts);
+    const maxVal = Math.max(...pts);
+    const span = Math.max(20, maxVal - minVal);
+    const coords = pts.map((v, idx) => {
+      const x = padX + (idx / (pts.length - 1)) * (width - padX * 2);
+      const y = padY + (1 - (v - minVal) / span) * (height - padY * 2);
+      return `${x.toFixed(1)},${y.toFixed(1)}`;
+    });
+    const last = coords[coords.length - 1].split(",");
+    return `
+      <div class="rating-sparkline-wrap" aria-label="Rating progression from ${minVal} to ${maxVal}">
+        <svg viewBox="0 0 ${width} ${height}" class="rating-sparkline" preserveAspectRatio="none" aria-hidden="true">
+          <polyline fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="${coords.join(" ")}" />
+          <circle cx="${last[0]}" cy="${last[1]}" r="3" fill="currentColor" />
+        </svg>
+      </div>
+    `;
+  }
+
   function formatDuration(ms) {
     if (!Number.isFinite(ms) || ms <= 0) return "0s";
     const totalSec = Math.round(ms / 1000);
@@ -594,13 +652,25 @@
           diffKeys.push(legacyDiff);
         }
       }
+      const rating = stats.rating || { rating: 1500, rd: 500, vol: 0.09, games: 0, peakRating: 1500, lastDelta: null };
+      const engineRatings = stats.engineRatings || {};
+      const ratingHist = Array.isArray(stats.ratingHistory) ? stats.ratingHistory : [];
+      const isProv = Number.isFinite(rating.rd) ? rating.rd > 110 : true;
+      const peakVal = Math.round(Number.isFinite(rating.peakRating) ? rating.peakRating : rating.rating);
+      const rdVal = Math.round(Number.isFinite(rating.rd) ? rating.rd : 500);
+      const volVal = Number.isFinite(rating.vol) ? rating.vol.toFixed(3) : "0.090";
+
       const diffRows = diffKeys
         .map((diff) => {
           const b = stats.byDifficulty[diff] || { played: 0, wins: 0, losses: 0, draws: 0 };
+          const er = engineRatings[diff];
           const label = formatDifficultyLabel(diff, gameId);
+          const erHtml = er
+            ? `<span class="breakdown-rating" title="Glicko-2 RD ±${Math.round(er.rd)}">${escapeHtml(formatRatingText(er))}${renderDeltaPill(er.lastDelta)}</span>`
+            : "";
           return `
             <div class="breakdown-row">
-              <span class="breakdown-name">${escapeHtml(label)}</span>
+              <span class="breakdown-name">${escapeHtml(label)} ${erHtml}</span>
               <span class="breakdown-metrics">${b.played} played • ${b.wins}W / ${b.losses}L / ${b.draws}D</span>
             </div>
           `;
@@ -644,6 +714,20 @@
       }
 
       bodyEl.innerHTML = `
+        <div class="rating-summary-card">
+          <div class="rating-summary-main">
+            <div class="rating-summary-left">
+              <span class="rating-summary-label">Glicko-2 Rating ${isProv ? '<span class="rating-prov-tag">Provisional</span>' : ""}</span>
+              <div class="rating-summary-value-row">
+                <strong class="rating-summary-value">${escapeHtml(formatRatingText(rating))}</strong>
+                ${renderDeltaPill(rating.lastDelta)}
+              </div>
+              <span class="rating-summary-meta">RD ±${rdVal} • σ ${volVal} • Peak ${peakVal} • ${rating.games || 0} rated</span>
+            </div>
+            ${renderRatingSparkline(ratingHist)}
+          </div>
+        </div>
+
         <div class="stat-grid">
           <div class="stat-tile">
             <span class="stat-value">${stats.gamesPlayed}</span>
@@ -773,6 +857,14 @@
             <p class="detail-meta">
               ${escapeHtml(modeBadgeText(entry))} • ${entry.moveCount} ${entry.game === "arimaa" ? "turns" : "moves"} • ${formatDuration(entry.durationMs)} • ${escapeHtml(formatDate(entry.endedAt))}
             </p>
+            ${
+              entry.ratingChange
+                ? `<div class="detail-rating-row">
+                    <span>You: <strong>${entry.ratingChange.playerBefore} → ${entry.ratingChange.playerAfter}</strong> ${renderDeltaPill(entry.ratingChange.playerDelta)}</span>
+                    <span>AI Lvl ${escapeHtml(entry.difficulty || "4")}: <strong>${entry.ratingChange.engineBefore} → ${entry.ratingChange.engineAfter}</strong> ${renderDeltaPill(entry.ratingChange.engineDelta)}</span>
+                  </div>`
+                : ""
+            }
           </div>
           <div id="vh-replay-board-wrap">
             ${renderMiniBoard(entry)}
@@ -946,6 +1038,7 @@
                     <div class="saved-game-main">
                       <span class="outcome-pill ${badge.cls}">${escapeHtml(badge.text)}</span>
                       <span class="saved-game-title">${escapeHtml(entry.resultLabel)}</span>
+                      ${entry.ratingChange ? renderDeltaPill(entry.ratingChange.playerDelta) : ""}
                     </div>
                     <div class="saved-game-meta">
                       <span>${escapeHtml(modeBadgeText(entry))}</span>
@@ -1043,13 +1136,16 @@
 
         if (badgeEl) {
           const parts = [];
+          if (s.rating) {
+            parts.push(formatRatingText(s.rating));
+          }
           if (s.gamesPlayed > 0) {
             const wr = formatWinRate(s.wins, s.losses);
             parts.push(`${s.gamesPlayed} played`);
-            if (wr !== "—") parts.push(`${wr} win rate`);
+            if (wr !== "—") parts.push(`${wr} win`);
           }
           if (resumable) {
-            parts.push("Saved in progress");
+            parts.push("Saved");
           }
           if (parts.length > 0) {
             badgeEl.textContent = parts.join(" • ");
@@ -1081,6 +1177,7 @@
                       <span class="hub-game-pill">${meta.icon} ${escapeHtml(meta.name)}</span>
                       <span class="outcome-pill ${badge.cls}">${escapeHtml(badge.text)}</span>
                       <span class="saved-game-title">${escapeHtml(entry.resultLabel)}</span>
+                      ${entry.ratingChange ? renderDeltaPill(entry.ratingChange.playerDelta) : ""}
                     </div>
                     <div class="saved-game-meta">
                       <span>${escapeHtml(modeBadgeText(entry))}</span>
@@ -1154,7 +1251,8 @@
             <div class="hub-per-game-btns">
               ${Storage.GAME_IDS.map((id) => {
                 const m = Storage.GAME_META[id];
-                return `<button type="button" class="btn btn-secondary btn-sm" data-open-game="${id}" aria-label="View ${escapeHtml(m.name)} stats and saved games">${m.icon} ${m.name}</button>`;
+                const rText = allStats[id] && allStats[id].rating ? ` • ${formatRatingText(allStats[id].rating)}` : "";
+                return `<button type="button" class="btn btn-secondary btn-sm" data-open-game="${id}" aria-label="View ${escapeHtml(m.name)} stats and saved games">${m.icon} ${m.name}<span class="hub-btn-rating">${escapeHtml(rText)}</span></button>`;
               }).join("")}
             </div>
           </div>

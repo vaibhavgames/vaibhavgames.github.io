@@ -376,6 +376,31 @@ test("Browser E2E: Hub lazy-loading, global sound sync, WASM AIs, clocks, Arimaa
       "Tic-Tac-Toe difficulty should unlock on new round"
     );
 
+    // Resign a Tic-Tac-Toe round after 1 move and verify both human and engine Glicko-2 ratings update.
+    const tttBefore = await browser.evaluate(`({
+      player: window.VaibhavStorage.getPlayerRating("tic-tac-toe").rating,
+      engine: window.VaibhavStorage.getEngineRating("tic-tac-toe", "4").rating,
+      chip: document.getElementById("player-rating-chip").textContent,
+    })`);
+    assert.equal(Math.round(tttBefore.player), 1500);
+    assert.equal(Math.round(tttBefore.engine), 1350);
+    assert.ok(tttBefore.chip.includes("1500?"), "TTT matchup chip should show provisional 1500?");
+    await browser.evaluate('document.querySelector(\'.cell[data-index="4"]\').click()');
+    await browser.waitFor('document.getElementById("move-count").textContent === "2 moves"', 10000, "TTT AI reply before resign");
+    await browser.evaluate('document.getElementById("resign-btn").click()');
+    await browser.evaluate('document.getElementById("resign-btn").click()');
+    await browser.waitFor('document.getElementById("status").textContent.includes("resigned")', 5000, "TTT resign");
+    const tttAfter = await browser.evaluate(`({
+      player: window.VaibhavStorage.getPlayerRating("tic-tac-toe").rating,
+      engine: window.VaibhavStorage.getEngineRating("tic-tac-toe", "4").rating,
+      hasDelta: Boolean(document.querySelector("#player-rating-chip .rating-delta")),
+      engineDelta: Boolean(document.querySelector("#engine-rating-chip .rating-delta")),
+    })`);
+    assert.ok(tttAfter.player < tttBefore.player, "Player rating should drop after resigning TTT");
+    assert.ok(tttAfter.engine > tttBefore.engine, "Engine rating should rise after winning TTT");
+    assert.equal(tttAfter.hasDelta, true, "Player rating delta badge should appear after TTT round");
+    assert.equal(tttAfter.engineDelta, true, "Engine rating delta badge should appear after TTT round");
+
     // Verify sound synced back to Hub.
     await browser.goto(`${srv.baseUrl}/`);
     assert.equal(await browser.evaluate('document.getElementById("hub-sound-btn").getAttribute("aria-pressed")'), "true");
@@ -527,16 +552,19 @@ test("Browser E2E: Hub lazy-loading, global sound sync, WASM AIs, clocks, Arimaa
     await browser.goto(`${srv.baseUrl}/`);
     const swInfo = await browser.evaluate(`(async () => {
       const reg = await navigator.serviceWorker.ready;
-      const cache = await caches.open("vaibhav-games-v15");
+      const cache = await caches.open("vaibhav-games-v16");
       const chessEngineResp = await cache.match(new URL("chess/engine.js", location.href).href);
       const chessEngineText = chessEngineResp ? await chessEngineResp.text() : "";
+      const glickoResp = await cache.match(new URL("glicko2.js", location.href).href);
       return {
         hasActive: Boolean(reg && reg.active),
         hasPieceNames: chessEngineText.includes("PIECE_NAMES"),
+        hasGlicko: Boolean(glickoResp),
       };
     })()`);
-    assert.equal(swInfo.hasActive, true, "Service Worker vaibhav-games-v15 should activate cleanly");
+    assert.equal(swInfo.hasActive, true, "Service Worker vaibhav-games-v16 should activate cleanly");
     assert.equal(swInfo.hasPieceNames, true, "Precached chess/engine.js should match current deploy");
+    assert.equal(swInfo.hasGlicko, true, "Precached glicko2.js should be present in SW cache");
 
     // Populate Stockfish into engine cache via Download Offline AI or Chess visit, then verify cache-first reload.
     await browser.evaluate('document.getElementById("hub-offline-btn").click()');

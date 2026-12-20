@@ -99,6 +99,10 @@
               <button type="button" class="seg-btn" data-difficulty="8" aria-pressed="false" title="Level 8 — Unbeatable">8</button>
             </div>
             <span class="level-lock-note hidden" id="difficulty-lock-note">Locked mid-round — new round to change</span>
+            <div class="rating-matchup-row" id="rating-matchup-row" aria-live="polite">
+              <span class="rating-chip" id="player-rating-chip">You <strong>1500?</strong></span>
+              <span class="rating-chip" id="engine-rating-chip">Lvl 4 <strong>1350</strong></span>
+            </div>
           </div>
 
           <div class="control-group" id="symbol-group">
@@ -116,6 +120,7 @@
         <section class="scoreboard" aria-label="Scoreboard">
           <div class="score-card score-x">
             <span class="score-label" id="label-x">Player X</span>
+            <span class="score-rating hidden" id="rating-x"></span>
             <strong class="score-value" id="score-x">0</strong>
           </div>
           <div class="score-card score-draw">
@@ -124,6 +129,7 @@
           </div>
           <div class="score-card score-o">
             <span class="score-label" id="label-o">AI (O)</span>
+            <span class="score-rating hidden" id="rating-o"></span>
             <strong class="score-value" id="score-o">0</strong>
           </div>
         </section>
@@ -189,6 +195,7 @@
     </div>
   </footer>
 
+  <script src="../glicko2.js"></script>
   <script src="../storage.js"></script>
   <script src="../replay.js"></script>
   <script src="../history-ui.js"></script>

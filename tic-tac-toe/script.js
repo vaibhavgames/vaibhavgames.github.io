@@ -218,6 +218,7 @@ function chooseAiMove(board, aiMark, difficulty = "4") {
 
 if (typeof document !== "undefined") {
   const Storage = window.VaibhavStorage || null;
+  const Glicko2 = window.VaibhavGlicko2 || null;
   const HistoryUI = window.VaibhavHistoryUI || null;
   const Replay = window.VaibhavReplay || null;
   const BoardNav = window.VaibhavBoardNav || null;
@@ -248,6 +249,7 @@ if (typeof document !== "undefined") {
     endReason: null,
     startedAt: Date.now(),
     recorded: false,
+    lastRatingChange: null,
     aiTimerId: null,
     audioCtx: null,
     replay: null,
@@ -266,6 +268,10 @@ if (typeof document !== "undefined") {
   const scoreDrawEl = document.getElementById("score-draw");
   const labelXEl = document.getElementById("label-x");
   const labelOEl = document.getElementById("label-o");
+  const ratingXEl = document.getElementById("rating-x");
+  const ratingOEl = document.getElementById("rating-o");
+  const playerRatingChip = document.getElementById("player-rating-chip");
+  const engineRatingChip = document.getElementById("engine-rating-chip");
   const difficultyGroup = document.getElementById("difficulty-group");
   const difficultyLockNote = document.getElementById("difficulty-lock-note");
   const engineLevelBadge = document.getElementById("engine-level-badge");
@@ -431,7 +437,7 @@ if (typeof document !== "undefined") {
       }
     }
 
-    Storage.recordCompletedGame(GAME_ID, {
+    const entry = Storage.recordCompletedGame(GAME_ID, {
       mode: state.mode,
       difficulty: state.mode === "ai" ? state.difficulty : null,
       humanSide: state.mode === "ai" ? state.humanSymbol : null,
@@ -446,6 +452,9 @@ if (typeof document !== "undefined") {
       startedAt: state.startedAt,
       endedAt: Date.now(),
     });
+    if (entry && entry.ratingChange) {
+      state.lastRatingChange = entry.ratingChange;
+    }
   }
 
   function playTone(frequency, duration, type = "sine", delay = 0) {
@@ -528,6 +537,91 @@ if (typeof document !== "undefined") {
     });
   }
 
+  function formatRatingVal(ratingObj) {
+    if (Glicko2 && typeof Glicko2.formatRating === "function") return Glicko2.formatRating(ratingObj);
+    const r = Math.round(Number.isFinite(ratingObj?.rating) ? ratingObj.rating : 1500);
+    return (Number.isFinite(ratingObj?.rd) ? ratingObj.rd : 500) > 110 ? `${r}?` : String(r);
+  }
+
+  function deltaBadgeHtml(delta) {
+    if (!Number.isFinite(delta)) return "";
+    const rounded = Math.round(delta);
+    const cls = rounded > 0 ? "up" : rounded < 0 ? "down" : "flat";
+    const text = rounded > 0 ? `+${rounded}` : String(rounded);
+    return `<span class="rating-delta ${cls}">${text}</span>`;
+  }
+
+  function renderRatings() {
+    if (!Storage || typeof Storage.getPlayerRating !== "function") return;
+    const r = state.replay;
+    const mode = r ? r.entry.mode : state.mode;
+    const humanSymbol = r ? r.entry.humanSide : state.humanSymbol;
+
+    if (mode !== "ai") {
+      if (ratingXEl) ratingXEl.classList.add("hidden");
+      if (ratingOEl) ratingOEl.classList.add("hidden");
+      return;
+    }
+
+    if (r) {
+      const rc = r.entry.ratingChange;
+      if (rc) {
+        const setReplayEl = (el, sym) => {
+          if (!el) return;
+          const isHuman = sym === humanSymbol;
+          const val = isHuman ? rc.playerAfter : rc.engineAfter;
+          const d = isHuman ? rc.playerDelta : rc.engineDelta;
+          el.innerHTML = `${val}${deltaBadgeHtml(d)}`;
+          el.classList.remove("hidden");
+        };
+        setReplayEl(ratingXEl, "X");
+        setReplayEl(ratingOEl, "O");
+      } else {
+        if (ratingXEl) ratingXEl.classList.add("hidden");
+        if (ratingOEl) ratingOEl.classList.add("hidden");
+      }
+      return;
+    }
+
+    const pRating = Storage.getPlayerRating(GAME_ID);
+    const eRating = Storage.getEngineRating(GAME_ID, state.difficulty);
+    const rc = state.isGameOver ? state.lastRatingChange : null;
+
+    const setLiveEl = (el, sym) => {
+      if (!el) return;
+      const isHuman = sym === humanSymbol;
+      const rObj = isHuman ? pRating : eRating;
+      const d = rc ? (isHuman ? rc.playerDelta : rc.engineDelta) : null;
+      el.innerHTML = `${formatRatingVal(rObj)}${deltaBadgeHtml(d)}`;
+      el.title = rObj ? `Glicko-2 rating (RD ±${Math.round(rObj.rd)})` : "";
+      el.classList.remove("hidden");
+    };
+    setLiveEl(ratingXEl, "X");
+    setLiveEl(ratingOEl, "O");
+
+    if (playerRatingChip && pRating) {
+      const pd = rc ? deltaBadgeHtml(rc.playerDelta) : "";
+      playerRatingChip.innerHTML = `You <strong>${formatRatingVal(pRating)}</strong>${pd}`;
+      playerRatingChip.title = `Your Glicko-2 rating (RD ±${Math.round(pRating.rd)})`;
+    }
+    if (engineRatingChip && eRating) {
+      const ed = rc ? deltaBadgeHtml(rc.engineDelta) : "";
+      engineRatingChip.innerHTML = `Lvl ${state.difficulty} <strong>${formatRatingVal(eRating)}</strong>${ed}`;
+      engineRatingChip.title = `Engine Glicko-2 rating (RD ±${Math.round(eRating.rd)})`;
+    }
+
+    const allEngine = Storage.getAllEngineRatings(GAME_ID);
+    if (allEngine) {
+      difficultyButtons.forEach((btn) => {
+        if (!btn.dataset.baseTitle) btn.dataset.baseTitle = btn.title || "";
+        const er = allEngine[btn.dataset.difficulty];
+        if (er) {
+          btn.title = `${btn.dataset.baseTitle} • Rating ${formatRatingVal(er)}`;
+        }
+      });
+    }
+  }
+
   function updateLabels() {
     const r = state.replay;
     if (r) {
@@ -539,6 +633,7 @@ if (typeof document !== "undefined") {
         labelXEl.textContent = "Player X";
         labelOEl.textContent = "Player O";
       }
+      renderRatings();
       return;
     }
 
@@ -559,6 +654,7 @@ if (typeof document !== "undefined") {
       difficultyGroup.classList.add("hidden");
       symbolGroup.classList.add("hidden");
     }
+    renderRatings();
   }
 
   function renderScores() {
@@ -644,6 +740,7 @@ if (typeof document !== "undefined") {
       playWinSound();
       recordOutcomeIfNeeded();
       persistActiveGame();
+      renderRatings();
 
       const markSpan = `<span class="mark-${winner.toLowerCase()}">${winner}</span>`;
       if (state.mode === "ai") {
@@ -668,6 +765,7 @@ if (typeof document !== "undefined") {
     playDrawSound();
     recordOutcomeIfNeeded();
     persistActiveGame();
+    renderRatings();
     renderStatus("It's a draw!");
   }
 
@@ -753,6 +851,7 @@ if (typeof document !== "undefined") {
     playResignSound();
     recordOutcomeIfNeeded();
     persistActiveGame();
+    renderRatings();
 
     const winnerSpan = `<span class="mark-${winner.toLowerCase()}">${winner}</span>`;
     const loserSpan = `<span class="mark-${loser.toLowerCase()}">${loser}</span>`;
@@ -847,6 +946,7 @@ if (typeof document !== "undefined") {
     state.endReason = null;
     state.startedAt = Date.now();
     state.recorded = false;
+    state.lastRatingChange = null;
 
     cells.forEach((cell) => cell.classList.remove("placed", "win", "x", "o"));
     updateLabels();
@@ -1033,6 +1133,7 @@ if (typeof document !== "undefined") {
         onUpdate: () => {
           state.scores = loadScores();
           renderScores();
+          renderRatings();
         },
       });
     });

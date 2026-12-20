@@ -10,6 +10,7 @@ globalThis.DraughtsEngine = require("../draughts/engine.js");
 globalThis.ArimaaEngine = require("../arimaa/engine.js");
 
 const Replay = require("../replay.js");
+const Glicko2 = require("../glicko2.js");
 const Storage = require("../storage.js");
 const PWA = require("../pwa.js");
 const Clock = require("../clock.js");
@@ -296,4 +297,119 @@ test("Clock formats times, applies increments, pauses, and triggers timeout flag
   });
   assert.ok(pgnTimeout.includes('[Termination "time forfeit"]'));
   assert.ok(pgnTimeout.includes('[Result "1-0"]'));
+});
+
+test("Glicko-2 uses Lichess defaults and updates both human and engine ratings", () => {
+  const player = Glicko2.createPlayerRating();
+  assert.equal(player.rating, 1500);
+  assert.equal(player.rd, 500);
+  assert.equal(player.vol, 0.09);
+  assert.equal(Glicko2.isProvisional(player), true);
+  assert.equal(Glicko2.formatRating(player), "1500?");
+
+  const engine = Glicko2.createEngineRating("chess", "4");
+  assert.equal(engine.rating, 1550);
+
+  // Win against slightly higher engine raises player significantly and lowers engine.
+  const afterWin = Glicko2.updatePair(player, engine, 1, 1000);
+  assert.ok(afterWin.player.rating > 1500);
+  assert.ok(afterWin.engine.rating < 1550);
+  assert.ok(afterWin.player.rd < 500);
+  assert.ok(afterWin.engine.rd < engine.rd);
+  assert.equal(afterWin.ratingChange.playerDelta, afterWin.ratingChange.playerAfter - 1500);
+  assert.equal(afterWin.ratingChange.engineDelta, afterWin.ratingChange.engineAfter - 1550);
+
+  // Loss lowers player and raises engine.
+  const afterLoss = Glicko2.updatePair(player, engine, 0, 2000);
+  assert.ok(afterLoss.player.rating < 1500);
+  assert.ok(afterLoss.engine.rating > 1550);
+
+  // Upset win against much stronger engine gains more than beating weaker engine.
+  const weakEngine = Glicko2.createEngineRating("chess", "1");
+  const strongEngine = Glicko2.createEngineRating("chess", "8");
+  const winWeak = Glicko2.updatePair(player, weakEngine, 1, 3000);
+  const winStrong = Glicko2.updatePair(player, strongEngine, 1, 3000);
+  assert.ok(winStrong.player.rating > winWeak.player.rating);
+
+  // Draw against stronger engine raises player; against weaker engine lowers player.
+  const drawStrong = Glicko2.updatePair(player, strongEngine, 0.5, 4000);
+  const drawWeak = Glicko2.updatePair(player, weakEngine, 0.5, 4000);
+  assert.ok(drawStrong.player.rating > 1500);
+  assert.ok(drawWeak.player.rating < 1500);
+
+  // Repeated games lower RD below provisional threshold (110).
+  let p = Glicko2.createPlayerRating();
+  let e = Glicko2.createEngineRating("chess", "4");
+  for (let i = 0; i < 20; i += 1) {
+    const res = Glicko2.updatePair(p, e, i % 2 === 0 ? 1 : 0, 5000 + i);
+    p = res.player;
+    e = res.engine;
+  }
+  assert.ok(p.rd <= Glicko2.PROVISIONAL_RD);
+  assert.ok(p.rd >= Glicko2.MIN_RD);
+  assert.equal(Glicko2.isProvisional(p), false);
+
+  // Rating floor holds at 400.
+  let floored = Glicko2.createPlayerRating({ rating: 420, rd: 350 });
+  for (let i = 0; i < 10; i += 1) {
+    floored = Glicko2.updatePair(floored, weakEngine, 0, 6000 + i).player;
+  }
+  assert.ok(floored.rating >= Glicko2.MIN_RATING);
+});
+
+test("Storage persists Glicko-2 ratings on AI games, skips PvP, and restores backups", () => {
+  Storage.clearAllData();
+  const initialPlayer = Storage.getPlayerRating("chess");
+  const initialEngine = Storage.getEngineRating("chess", "4");
+  assert.equal(initialPlayer.rating, 1500);
+  assert.equal(initialEngine.rating, 1550);
+
+  // PvP game must not affect ratings.
+  const pvpEntry = Storage.recordCompletedGame("chess", {
+    mode: "pvp",
+    winnerSide: "w",
+    outcomeForUser: "p1_win",
+    endReason: "checkmate",
+    resultLabel: "Checkmate — White wins",
+    moveCount: 4,
+    moves: ["f3", "e5", "g4", "Qh4#"],
+  });
+  assert.equal(pvpEntry.ratingChange, null);
+  assert.equal(Storage.getPlayerRating("chess").games, 0);
+
+  // AI win updates both player and engine ratings and logs ratingHistory.
+  const aiEntry = Storage.recordCompletedGame("chess", {
+    mode: "ai",
+    difficulty: "4",
+    humanSide: "w",
+    winnerSide: "w",
+    outcomeForUser: "win",
+    endReason: "checkmate",
+    resultLabel: "Checkmate — You win",
+    moveCount: 10,
+    moves: ["e4", "e5"],
+    endedAt: 10000,
+  });
+  assert.ok(aiEntry.ratingChange);
+  assert.ok(aiEntry.ratingChange.playerDelta > 0);
+  assert.ok(aiEntry.ratingChange.engineDelta < 0);
+
+  const afterPlayer = Storage.getPlayerRating("chess");
+  const afterEngine = Storage.getEngineRating("chess", "4");
+  assert.equal(afterPlayer.games, 1);
+  assert.equal(afterEngine.games, 1);
+  assert.ok(afterPlayer.rating > 1500);
+  assert.ok(afterEngine.rating < 1550);
+  assert.equal(Storage.getRatingHistory("chess").length, 1);
+
+  // Backup export/import preserves ratings.
+  const backup = Storage.exportAllData();
+  Storage.clearGameData("chess", { stats: true, history: true });
+  assert.equal(Storage.getPlayerRating("chess").rating, 1500);
+  assert.equal(Storage.getEngineRating("chess", "4").rating, 1550);
+
+  const imported = Storage.importAllData(backup);
+  assert.equal(imported.ok, true);
+  assert.equal(Storage.getPlayerRating("chess").rating, afterPlayer.rating);
+  assert.equal(Storage.getEngineRating("chess", "4").rating, afterEngine.rating);
 });
