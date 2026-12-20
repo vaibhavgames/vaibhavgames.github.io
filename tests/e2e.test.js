@@ -358,6 +358,23 @@ test("Browser E2E: Hub lazy-loading, global sound sync, WASM AIs, clocks, Arimaa
     await browser.setViewport(1280, 820, false);
     await browser.evaluate('document.querySelector(\'.cell[data-index="4"]\').click()');
     await browser.waitFor('document.getElementById("move-count").textContent === "2 moves"', 10000, "TTT AI reply");
+    assert.equal(
+      await browser.evaluate('document.querySelector(\'[data-difficulty="8"]\').disabled'),
+      true,
+      "Tic-Tac-Toe difficulty should be locked mid-round"
+    );
+    await browser.evaluate('document.querySelector(\'[data-difficulty="8"]\').click()');
+    assert.equal(
+      await browser.evaluate('document.querySelector(\'[data-difficulty="4"]\').classList.contains("active")'),
+      true,
+      "Tic-Tac-Toe difficulty should not change mid-round"
+    );
+    await browser.evaluate('document.getElementById("new-round-btn").click()');
+    assert.equal(
+      await browser.evaluate('document.querySelector(\'[data-difficulty="8"]\').disabled'),
+      false,
+      "Tic-Tac-Toe difficulty should unlock on new round"
+    );
 
     // Verify sound synced back to Hub.
     await browser.goto(`${srv.baseUrl}/`);
@@ -391,6 +408,17 @@ test("Browser E2E: Hub lazy-loading, global sound sync, WASM AIs, clocks, Arimaa
     await browser.evaluate('document.querySelector(\'[aria-label^="e2,"]\').click()');
     await browser.evaluate('document.querySelector(\'[aria-label^="e4,"]\').click()');
     await browser.waitFor('document.getElementById("move-count").textContent === "2 moves"', 20000, "Stockfish WASM move");
+    assert.equal(
+      await browser.evaluate('document.querySelector(\'[data-difficulty="8"]\').disabled'),
+      true,
+      "Chess difficulty should be locked mid-game"
+    );
+    await browser.evaluate('document.querySelector(\'[data-difficulty="8"]\').click()');
+    assert.equal(
+      await browser.evaluate('document.querySelector(\'[data-difficulty="4"]\').classList.contains("active")'),
+      true,
+      "Chess difficulty should not change mid-game"
+    );
 
     // 4. Draughts: International 10x10 Scan 3.1 + 3+2 clock.
     await browser.goto(`${srv.baseUrl}/draughts/`);
@@ -405,6 +433,17 @@ test("Browser E2E: Hub lazy-loading, global sound sync, WASM AIs, clocks, Arimaa
       target.click();
     })()`);
     await browser.waitFor('document.getElementById("move-count").textContent === "2 moves"', 20000, "Scan WASM move");
+    assert.equal(
+      await browser.evaluate('document.querySelector(\'[data-difficulty="8"]\').disabled'),
+      true,
+      "Draughts difficulty should be locked mid-game"
+    );
+    await browser.evaluate('document.querySelector(\'[data-difficulty="8"]\').click()');
+    assert.equal(
+      await browser.evaluate('document.querySelector(\'[data-difficulty="4"]\').classList.contains("active")'),
+      true,
+      "Draughts difficulty should not change mid-game"
+    );
 
     // 5. Arimaa: stale flipped=true with hasProgress=false must NOT flip; Gold at bottom; bot_sharp turn; cancel mid-AI.
     await browser.evaluate(`(() => {
@@ -439,8 +478,40 @@ test("Browser E2E: Hub lazy-loading, global sound sync, WASM AIs, clocks, Arimaa
     await browser.evaluate('document.getElementById("end-turn-btn").click()');
     await browser.waitFor('document.getElementById("turn-count").textContent === "2 turns"', 20000, "bot_sharp WASM turn");
 
-    // Switch to Level 8, trigger AI search, and interrupt mid-search with New Game.
+    // Verify difficulty is locked mid-game in Arimaa.
+    assert.equal(
+      await browser.evaluate('document.querySelector(\'[data-difficulty="8"]\').disabled'),
+      true,
+      "Arimaa difficulty should be locked mid-game"
+    );
     await browser.evaluate('document.querySelector(\'[data-difficulty="8"]\').click()');
+    assert.equal(
+      await browser.evaluate('document.querySelector(\'[data-difficulty="4"]\').classList.contains("active")'),
+      true,
+      "Arimaa difficulty should not change mid-game"
+    );
+
+    // Start a new game, switch to Level 8 during setup, trigger AI search, and interrupt mid-search with New Game.
+    await browser.evaluate('document.getElementById("new-game-btn").click()');
+    await browser.waitFor('!document.getElementById("setup-panel").classList.contains("hidden")', 5000, "Reset to setup before Level 8");
+    assert.equal(
+      await browser.evaluate('document.querySelector(\'[data-difficulty="8"]\').disabled'),
+      false,
+      "Arimaa difficulty should unlock during Gold setup"
+    );
+    await browser.evaluate('document.querySelector(\'[data-difficulty="8"]\').click()');
+    assert.equal(
+      await browser.evaluate('document.querySelector(\'[data-difficulty="8"]\').classList.contains("active")'),
+      true,
+      "Arimaa difficulty should switch to Level 8 before game starts"
+    );
+    await browser.evaluate('document.getElementById("confirm-setup-btn").click()');
+    await browser.waitFor('document.getElementById("status").textContent === "Gold\'s turn"', 20000, "Level 8 setup and Gold turn start");
+    assert.equal(
+      await browser.evaluate('document.querySelector(\'[data-difficulty="4"]\').disabled'),
+      true,
+      "Arimaa difficulty should lock after setup is confirmed"
+    );
     await browser.evaluate(`(() => {
       const sq = Array.from(document.querySelectorAll("#board .square")).find((el) => el.querySelector(".piece-token.movable"));
       sq.click();
@@ -456,7 +527,7 @@ test("Browser E2E: Hub lazy-loading, global sound sync, WASM AIs, clocks, Arimaa
     await browser.goto(`${srv.baseUrl}/`);
     const swInfo = await browser.evaluate(`(async () => {
       const reg = await navigator.serviceWorker.ready;
-      const cache = await caches.open("vaibhav-games-v14");
+      const cache = await caches.open("vaibhav-games-v15");
       const chessEngineResp = await cache.match(new URL("chess/engine.js", location.href).href);
       const chessEngineText = chessEngineResp ? await chessEngineResp.text() : "";
       return {
@@ -464,7 +535,7 @@ test("Browser E2E: Hub lazy-loading, global sound sync, WASM AIs, clocks, Arimaa
         hasPieceNames: chessEngineText.includes("PIECE_NAMES"),
       };
     })()`);
-    assert.equal(swInfo.hasActive, true, "Service Worker vaibhav-games-v14 should activate cleanly");
+    assert.equal(swInfo.hasActive, true, "Service Worker vaibhav-games-v15 should activate cleanly");
     assert.equal(swInfo.hasPieceNames, true, "Precached chess/engine.js should match current deploy");
 
     // Populate Stockfish into engine cache via Download Offline AI or Chess visit, then verify cache-first reload.

@@ -90,7 +90,9 @@
   const topClockEl = document.getElementById("top-clock");
   const bottomClockEl = document.getElementById("bottom-clock");
   const difficultyGroup = document.getElementById("difficulty-group");
+  const difficultyLockNote = document.getElementById("difficulty-lock-note");
   const engineLevelBadge = document.getElementById("engine-level-badge");
+  const difficultyButtons = Array.from(document.querySelectorAll("[data-difficulty]"));
   const colorGroup = document.getElementById("color-group");
   const colorBtn1 = document.getElementById("color-btn-1");
   const colorBtn2 = document.getElementById("color-btn-2");
@@ -738,6 +740,32 @@
     });
   }
 
+  function isDifficultyLocked() {
+    return state.game.status === "playing" && state.game.history.length > 0;
+  }
+
+  function syncDifficultyLock() {
+    const locked = isDifficultyLocked();
+    if (difficultyGroup) {
+      difficultyGroup.classList.toggle("is-locked", locked);
+      const levelsEl = difficultyGroup.querySelector(".segmented-levels");
+      if (levelsEl) {
+        levelsEl.setAttribute("aria-disabled", String(locked));
+        if (locked) {
+          levelsEl.title = "AI level is locked during a game. Start a new game to change.";
+        } else {
+          levelsEl.removeAttribute("title");
+        }
+      }
+    }
+    if (difficultyLockNote) {
+      difficultyLockNote.classList.toggle("hidden", !locked);
+    }
+    difficultyButtons.forEach((btn) => {
+      btn.disabled = locked;
+    });
+  }
+
   function renderControls() {
     if (state.replay) {
       if (controlsSectionEl) controlsSectionEl.classList.add("hidden");
@@ -760,6 +788,7 @@
             state.difficulty === "8" ? `${engName} • Max` : `${engName} • Lvl ${state.difficulty}`;
         }
       }
+      syncDifficultyLock();
     } else {
       difficultyGroup.classList.add("hidden");
       colorGroup.classList.add("hidden");
@@ -1258,10 +1287,11 @@
     scheduleAiIfNeeded();
   }
 
-  function bindSegmented(selector, dataKey, stateKey, onChange) {
+  function bindSegmented(selector, dataKey, stateKey, onChange, isLocked) {
     const buttons = Array.from(document.querySelectorAll(selector));
     buttons.forEach((btn) => {
       btn.addEventListener("click", () => {
+        if (btn.disabled || (isLocked && isLocked())) return;
         const value = btn.dataset[dataKey];
         if (state[stateKey] === value) return;
         state[stateKey] = value;
@@ -1282,7 +1312,7 @@
     if (state.game.history.length === 0) {
       scheduleAiIfNeeded();
     }
-  });
+  }, isDifficultyLocked);
   bindSegmented("[data-color]", "color", "humanColor", startNewGame);
   bindSegmented("[data-clock]", "clock", "timeControl", () => {
     if (state.game.history.length === 0 && state.game.status === "playing" && !state.replay) {

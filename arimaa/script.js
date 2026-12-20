@@ -105,7 +105,9 @@
   const topCapturedEl = document.getElementById("top-captured");
   const bottomCapturedEl = document.getElementById("bottom-captured");
   const difficultyGroup = document.getElementById("difficulty-group");
+  const difficultyLockNote = document.getElementById("difficulty-lock-note");
   const engineLevelBadge = document.getElementById("engine-level-badge");
+  const difficultyButtons = Array.from(document.querySelectorAll("[data-difficulty]"));
   const colorGroup = document.getElementById("color-group");
   const flipBtn = document.getElementById("flip-btn");
   const resignBtn = document.getElementById("resign-btn");
@@ -642,6 +644,33 @@
     }
   }
 
+  function isDifficultyLocked() {
+    const g = state.game;
+    return g.status === "playing" && (g.phase === "playing" || g.setupTurn === "s");
+  }
+
+  function syncDifficultyLock() {
+    const locked = isDifficultyLocked();
+    if (difficultyGroup) {
+      difficultyGroup.classList.toggle("is-locked", locked);
+      const levelsEl = difficultyGroup.querySelector(".segmented-levels");
+      if (levelsEl) {
+        levelsEl.setAttribute("aria-disabled", String(locked));
+        if (locked) {
+          levelsEl.title = "AI level is locked during a game. Start a new game to change.";
+        } else {
+          levelsEl.removeAttribute("title");
+        }
+      }
+    }
+    if (difficultyLockNote) {
+      difficultyLockNote.classList.toggle("hidden", !locked);
+    }
+    difficultyButtons.forEach((btn) => {
+      btn.disabled = locked;
+    });
+  }
+
   function renderControls() {
     if (state.replay) {
       if (controlsSectionEl) controlsSectionEl.classList.add("hidden");
@@ -664,6 +693,7 @@
             state.difficulty === "8" ? "bot_sharp • Max" : `bot_sharp • Lvl ${state.difficulty}`;
         }
       }
+      syncDifficultyLock();
     } else {
       difficultyGroup.classList.add("hidden");
       colorGroup.classList.add("hidden");
@@ -1346,10 +1376,11 @@
     startNewGame();
   }
 
-  function bindSegmented(selector, dataKey, stateKey, onChange) {
+  function bindSegmented(selector, dataKey, stateKey, onChange, isLocked) {
     const buttons = Array.from(document.querySelectorAll(selector));
     buttons.forEach((btn) => {
       btn.addEventListener("click", () => {
+        if (btn.disabled || (isLocked && isLocked())) return;
         const value = btn.dataset[dataKey];
         if (state[stateKey] === value) return;
         state[stateKey] = value;
@@ -1367,7 +1398,7 @@
   bindSegmented("[data-mode]", "mode", "mode", startNewGame);
   bindSegmented("[data-difficulty]", "difficulty", "difficulty", () => {
     renderControls();
-  });
+  }, isDifficultyLocked);
   bindSegmented("[data-color]", "color", "humanColor", startNewGame);
 
   stdSetupBtn.addEventListener("click", () => {

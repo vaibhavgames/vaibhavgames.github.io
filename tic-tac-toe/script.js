@@ -267,7 +267,9 @@ if (typeof document !== "undefined") {
   const labelXEl = document.getElementById("label-x");
   const labelOEl = document.getElementById("label-o");
   const difficultyGroup = document.getElementById("difficulty-group");
+  const difficultyLockNote = document.getElementById("difficulty-lock-note");
   const engineLevelBadge = document.getElementById("engine-level-badge");
+  const difficultyButtons = Array.from(document.querySelectorAll("[data-difficulty]"));
   const symbolGroup = document.getElementById("symbol-group");
   const newRoundBtn = document.getElementById("new-round-btn");
   const resignBtn = document.getElementById("resign-btn");
@@ -500,6 +502,32 @@ if (typeof document !== "undefined") {
     return state.humanSymbol === "X" ? "O" : "X";
   }
 
+  function isDifficultyLocked() {
+    return !state.isGameOver && state.moves.length > 0;
+  }
+
+  function syncDifficultyLock() {
+    const locked = isDifficultyLocked();
+    if (difficultyGroup) {
+      difficultyGroup.classList.toggle("is-locked", locked);
+      const levelsEl = difficultyGroup.querySelector(".segmented-levels");
+      if (levelsEl) {
+        levelsEl.setAttribute("aria-disabled", String(locked));
+        if (locked) {
+          levelsEl.title = "AI level is locked during a round. Start a new round to change.";
+        } else {
+          levelsEl.removeAttribute("title");
+        }
+      }
+    }
+    if (difficultyLockNote) {
+      difficultyLockNote.classList.toggle("hidden", !locked);
+    }
+    difficultyButtons.forEach((btn) => {
+      btn.disabled = locked;
+    });
+  }
+
   function updateLabels() {
     const r = state.replay;
     if (r) {
@@ -524,6 +552,7 @@ if (typeof document !== "undefined") {
         engineLevelBadge.textContent =
           state.difficulty === "8" ? "Minimax • Unbeatable" : `Minimax • Lvl ${state.difficulty}`;
       }
+      syncDifficultyLock();
     } else {
       labelXEl.textContent = "Player X";
       labelOEl.textContent = "Player O";
@@ -596,6 +625,7 @@ if (typeof document !== "undefined") {
     });
 
     resignBtn.disabled = Boolean(r) || state.isGameOver || state.moves.length === 0;
+    syncDifficultyLock();
   }
 
   function finishRound(winResult) {
@@ -896,10 +926,13 @@ if (typeof document !== "undefined") {
     startNewRound();
   }
 
-  function bindSegmentedGroup(selector, dataKey, stateKey, onChange) {
+  function bindSegmentedGroup(selector, dataKey, stateKey, onChange, isLocked) {
     const buttons = Array.from(document.querySelectorAll(selector));
     buttons.forEach((btn) => {
       btn.addEventListener("click", () => {
+        if (btn.disabled || (isLocked && isLocked())) {
+          return;
+        }
         const value = btn.dataset[dataKey];
         if (state[stateKey] === value) {
           return;
@@ -956,7 +989,7 @@ if (typeof document !== "undefined") {
   }
 
   bindSegmentedGroup("[data-mode]", "mode", "mode", startNewRound);
-  bindSegmentedGroup("[data-difficulty]", "difficulty", "difficulty", startNewRound);
+  bindSegmentedGroup("[data-difficulty]", "difficulty", "difficulty", startNewRound, isDifficultyLocked);
   bindSegmentedGroup("[data-symbol]", "symbol", "humanSymbol", startNewRound);
 
   newRoundBtn.addEventListener("click", startNewRound);

@@ -687,7 +687,7 @@ html[data-theme="light"] .btn-danger {
   transition: background var(--transition), color var(--transition);
 }
 
-.seg-btn:hover {
+.seg-btn:hover:not(:disabled) {
   color: var(--text-strong);
   background: var(--surface-elevated);
 }
@@ -695,6 +695,25 @@ html[data-theme="light"] .btn-danger {
 .seg-btn.active {
   background: var(--accent);
   color: #ffffff;
+}
+
+.seg-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.seg-btn.active:disabled {
+  opacity: 0.72;
+}
+
+.control-group-levels.is-locked .segmented-levels {
+  cursor: not-allowed;
+}
+
+.level-lock-note {
+  font-size: 0.68rem;
+  line-height: 1.25;
+  color: var(--text-muted);
 }
 
 .control-group-levels {
