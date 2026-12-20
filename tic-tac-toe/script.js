@@ -366,9 +366,15 @@ if (typeof document !== "undefined") {
         return;
       }
 
+      const escapeHtml = (t) => String(t ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
       moveListEl.innerHTML = moves
         .map((m, idx) => {
-          return `<li class="move-row"><button type="button" class="replay-move-btn replay-move-line-btn${activeIdx === idx + 1 ? " active" : ""}" data-replay-ply="${idx + 1}"><span class="move-num">${idx + 1}.</span> ${m}</button></li>`;
+          return `<li class="move-row"><button type="button" class="replay-move-btn replay-move-line-btn${activeIdx === idx + 1 ? " active" : ""}" data-replay-ply="${idx + 1}"><span class="move-num">${idx + 1}.</span> ${escapeHtml(m)}</button></li>`;
         })
         .join("");
 
@@ -808,7 +814,7 @@ if (typeof document !== "undefined") {
   }
 
   function scheduleAiTurnIfNeeded() {
-    if (state.mode !== "ai" || state.isGameOver || state.currentTurn !== getAiSymbol()) {
+    if (state.replay || state.mode !== "ai" || state.isGameOver || state.currentTurn !== getAiSymbol()) {
       state.isAiThinking = false;
       renderBoard();
       renderStatus();
@@ -821,6 +827,10 @@ if (typeof document !== "undefined") {
 
     clearTimeout(state.aiTimerId);
     state.aiTimerId = setTimeout(() => {
+      if (state.replay || state.isGameOver) {
+        state.isAiThinking = false;
+        return;
+      }
       state.isAiThinking = false;
       const move = chooseAiMove(state.board, getAiSymbol(), state.difficulty);
       if (move !== null) {
@@ -914,7 +924,7 @@ if (typeof document !== "undefined") {
         updateLabels();
         renderBoard();
         renderMoveHistory();
-        renderStatus(entry.resultLabel || "Saved Game Replay");
+        statusEl.textContent = entry.resultLabel || "Saved Game Replay";
       },
       onStateChange: (st) => {
         if (replayState.bar) replayState.bar.sync(st);
@@ -973,7 +983,7 @@ if (typeof document !== "undefined") {
 
   function restoreSavedOrStartNew() {
     const saved = Storage ? Storage.getActiveGame(GAME_ID) : null;
-    if (saved && Array.isArray(saved.board) && saved.board.length === 9 && Array.isArray(saved.moves) && saved.moves.length > 0) {
+    if (saved && !saved.isFinished && !saved.isGameOver && Array.isArray(saved.board) && saved.board.length === 9 && Array.isArray(saved.moves) && saved.moves.length > 0) {
       state.board = saved.board.slice();
       state.currentTurn = saved.currentTurn === "O" ? "O" : "X";
       state.mode = saved.mode === "pvp" ? "pvp" : "ai";
@@ -1105,12 +1115,22 @@ if (typeof document !== "undefined") {
     resignBtn.addEventListener("click", resignRound);
   }
 
-  resetScoresBtn.addEventListener("click", () => {
+  const doResetScores = () => {
     state.scores = { X: 0, O: 0, draw: 0 };
     saveScores();
     renderScores();
     startNewRound();
-  });
+  };
+  const resetScoresConfirm = HistoryUI && typeof HistoryUI.createConfirmAction === "function"
+    ? HistoryUI.createConfirmAction(resetScoresBtn, {
+        defaultLabel: "Reset Scores",
+        confirmLabel: "Confirm Reset?",
+        onConfirm: doResetScores,
+      })
+    : null;
+  if (!resetScoresConfirm) {
+    resetScoresBtn.addEventListener("click", doResetScores);
+  }
 
   soundToggleBtn.addEventListener("click", () => {
     state.soundEnabled = !state.soundEnabled;

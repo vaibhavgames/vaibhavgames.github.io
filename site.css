@@ -753,6 +753,10 @@ html[data-theme="light"] .btn-danger {
   border-color: var(--amber);
 }
 
+html[data-theme="light"] .engine-level-badge.loading {
+  color: #8a5a0a;
+}
+
 .segmented.segmented-levels {
   display: grid;
   grid-template-columns: repeat(8, minmax(0, 1fr));
@@ -1032,6 +1036,20 @@ html[data-theme="light"] .status-bar.status-win {
   background: var(--amber-soft);
   color: #f3c46b;
   border-bottom-color: rgba(191, 129, 29, 0.5);
+}
+
+html[data-theme="light"] .status-bar.status-draw {
+  color: #8a5a0a;
+}
+
+.rule-hint {
+  text-align: center;
+  font-size: 0.78rem;
+  font-weight: 600;
+  padding: 6px 10px;
+  background: var(--accent-soft);
+  border-bottom: 1px solid rgba(54, 146, 231, 0.4);
+  color: var(--text-strong);
 }
 
 /* Move Controls Bar (⏮ ◀ ▶ ⏭) */
@@ -1451,11 +1469,15 @@ html[data-theme="light"] .status-bar.status-win {
 .card-saved-meta {
   font-size: 0.72rem;
   font-weight: 700;
-  color: var(--green);
+  color: #a6dc6a;
   background: var(--green-soft);
   border: 1px solid rgba(98, 153, 36, 0.35);
   border-radius: 2px;
   padding: 2px 6px;
+}
+
+html[data-theme="light"] .card-saved-meta {
+  color: #3a6310;
 }
 
 .hub-stats-card {

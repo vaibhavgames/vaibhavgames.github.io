@@ -128,11 +128,14 @@
     return `<span class="rating-delta ${deltaClass(delta)}">${escapeHtml(formatDeltaText(delta))}</span>`;
   }
 
-  function renderRatingSparkline(ratingHistory) {
+  function renderRatingSparkline(ratingHistory, totalRatedGames) {
     if (!Array.isArray(ratingHistory) || ratingHistory.length === 0) {
       return "";
     }
-    const pts = [1500, ...ratingHistory.map((p) => Math.round(p.rating))];
+    const showBaseline = !Number.isFinite(totalRatedGames) || totalRatedGames <= ratingHistory.length;
+    const pts = showBaseline
+      ? [1500, ...ratingHistory.map((p) => Math.round(p.rating))]
+      : ratingHistory.map((p) => Math.round(p.rating));
     if (pts.length < 2) return "";
     const width = 260;
     const height = 46;
@@ -683,8 +686,19 @@
       if (!modalState.confirmReset) {
         modalState.confirmReset = true;
         renderModalContent();
+        clearTimeout(modalState.confirmResetTimer);
+        modalState.confirmResetTimer = setTimeout(() => {
+          if (modalState.confirmReset) {
+            modalState.confirmReset = false;
+            const backdrop = document.getElementById("vh-stats-modal-backdrop");
+            if (backdrop && !backdrop.classList.contains("hidden")) {
+              renderModalContent();
+            }
+          }
+        }, 4000);
         return;
       }
+      clearTimeout(modalState.confirmResetTimer);
       Storage.clearGameData(gameId, { stats: true, history: true, active: false });
       modalState.confirmReset = false;
       modalState.selectedEntryId = null;
@@ -698,7 +712,9 @@
     const gameId = modalState.gameId;
     if (!gameId || !Storage) return;
 
-    const meta = Storage.GAME_META[gameId] || { name: gameId, icon: "🎮" };
+    const meta = Object.prototype.hasOwnProperty.call(Storage.GAME_META, gameId)
+      ? Storage.GAME_META[gameId]
+      : { name: gameId, icon: "🎮" };
     const stats = Storage.getStats(gameId);
     const history = Storage.getHistory(gameId);
 
@@ -752,9 +768,13 @@
         .join("");
 
       let variantHtml = "";
-      if (gameId === "draughts") {
-        const vRows = ["international"]
-          .map((v) => {
+      if (gameId === "draughts" || gameId === "go") {
+        const variantDefs = gameId === "go"
+          ? [["9x9", "9×9 Board"], ["13x13", "13×13 Board"]]
+          : [["international", "International 10×10"]];
+        const heading = gameId === "go" ? "By Board Size" : "By Ruleset";
+        const vRows = variantDefs
+          .map(([v, label]) => {
             const b = stats.byVariant[v] || {
               played: 0,
               aiPlayed: 0,
@@ -766,7 +786,6 @@
               p2Wins: 0,
               pvpDraws: 0,
             };
-            const label = "International 10×10";
             const aiPart = `${b.wins}W / ${b.losses}L / ${b.draws}D`;
             const metrics = b.pvpPlayed > 0
               ? `${b.played} played • AI ${aiPart} • 2P ${b.p1Wins} P1 / ${b.p2Wins} P2 / ${b.pvpDraws}D`
@@ -781,7 +800,7 @@
           .join("");
         variantHtml = `
           <div class="breakdown-block">
-            <h3>By Ruleset</h3>
+            <h3>${heading}</h3>
             <div class="breakdown-list">${vRows}</div>
           </div>
         `;
@@ -798,7 +817,7 @@
               </div>
               <span class="rating-summary-meta">RD ±${rdVal} • σ ${volVal} • Peak ${peakVal} • ${rating.games || 0} rated</span>
             </div>
-            ${renderRatingSparkline(ratingHist)}
+            ${renderRatingSparkline(ratingHist, rating.games)}
           </div>
         </div>
 
@@ -817,7 +836,7 @@
           </div>
           <div class="stat-tile">
             <span class="stat-value">${stats.draws}</span>
-            <span class="stat-label">Draws</span>
+            <span class="stat-label">Draws vs AI</span>
           </div>
           <div class="stat-tile">
             <span class="stat-value">${winRate}</span>
@@ -941,13 +960,13 @@
           <div class="detail-summary">
             <h3>${escapeHtml(entry.resultLabel)}</h3>
             <p class="detail-meta">
-              ${escapeHtml(modeBadgeText(entry))} • ${entry.moveCount} ${entry.game === "arimaa" ? "turns" : "moves"} • ${formatDuration(entry.durationMs)} • ${escapeHtml(formatDate(entry.endedAt))}
+              ${escapeHtml(modeBadgeText(entry))} • ${escapeHtml(entry.moveCount)} ${entry.game === "arimaa" ? "turns" : "moves"} • ${formatDuration(entry.durationMs)} • ${escapeHtml(formatDate(entry.endedAt))}
             </p>
             ${
               entry.ratingChange
                 ? `<div class="detail-rating-row">
-                    <span>You: <strong>${entry.ratingChange.playerBefore} → ${entry.ratingChange.playerAfter}</strong> ${renderDeltaPill(entry.ratingChange.playerDelta)}</span>
-                    <span>AI Lvl ${escapeHtml(entry.difficulty || "4")}: <strong>${entry.ratingChange.engineBefore} → ${entry.ratingChange.engineAfter}</strong> ${renderDeltaPill(entry.ratingChange.engineDelta)}</span>
+                    <span>You: <strong>${escapeHtml(entry.ratingChange.playerBefore)} → ${escapeHtml(entry.ratingChange.playerAfter)}</strong> ${renderDeltaPill(entry.ratingChange.playerDelta)}</span>
+                    <span>AI Lvl ${escapeHtml(entry.difficulty || "4")}: <strong>${escapeHtml(entry.ratingChange.engineBefore)} → ${escapeHtml(entry.ratingChange.engineAfter)}</strong> ${renderDeltaPill(entry.ratingChange.engineDelta)}</span>
                   </div>`
                 : ""
             }
@@ -1053,6 +1072,7 @@
 
       document.getElementById("vh-back-to-list").addEventListener("click", () => {
         modalState.selectedEntryId = null;
+        modalState.replayLoadFailedForId = null;
         renderModalContent();
       });
 
@@ -1173,7 +1193,7 @@
                     </div>
                     <div class="saved-game-meta">
                       <span>${escapeHtml(modeBadgeText(entry))}</span>
-                      <span>${entry.moveCount} ${unit} • ${formatDuration(entry.durationMs)} • ${escapeHtml(formatDate(entry.endedAt))}</span>
+                      <span>${escapeHtml(entry.moveCount)} ${unit} • ${formatDuration(entry.durationMs)} • ${escapeHtml(formatDate(entry.endedAt))}</span>
                     </div>
                   </button>
                 `;
@@ -1233,6 +1253,7 @@
       btn.onclick = () => {
         modalState.tab = btn.dataset.tab;
         modalState.selectedEntryId = null;
+        modalState.replayLoadFailedForId = null;
         modalState.confirmReset = false;
         renderModalContent();
       };
@@ -1299,7 +1320,9 @@
           ? `<div class="saved-empty">No completed games saved yet. Play any game above and your stats, moves, and results will appear here automatically.</div>`
           : recent
               .map((entry) => {
-                const meta = Storage.GAME_META[entry.game] || { name: entry.game, icon: "🎮" };
+                const meta = Object.prototype.hasOwnProperty.call(Storage.GAME_META, entry.game)
+                  ? Storage.GAME_META[entry.game]
+                  : { name: entry.game, icon: "🎮" };
                 const badge = outcomeBadge(entry);
                 const unit = entry.game === "arimaa" ? "turns" : "moves";
                 return `
@@ -1312,7 +1335,7 @@
                     </div>
                     <div class="saved-game-meta">
                       <span>${escapeHtml(modeBadgeText(entry))}</span>
-                      <span>${entry.moveCount} ${unit} • ${formatDuration(entry.durationMs)} • ${escapeHtml(formatDate(entry.endedAt))}</span>
+                      <span>${escapeHtml(entry.moveCount)} ${unit} • ${formatDuration(entry.durationMs)} • ${escapeHtml(formatDate(entry.endedAt))}</span>
                     </div>
                   </button>
                 `;
@@ -1411,19 +1434,24 @@
           offlineStatus.caching = true;
           offlineStatus.progress = "Caching AI...";
           renderHub();
-          const res = await root.VaibhavPWA.cacheOfflineEngines((done, total) => {
-            offlineStatus.progress = `Caching AI (${done}/${total})...`;
-            const btn = document.getElementById("hub-offline-btn");
-            if (btn) btn.textContent = offlineStatus.progress;
-          });
-          offlineStatus.caching = false;
-          if (res && res.ok) {
-            offlineStatus.ready = true;
-            statusNote = "All WebAssembly AI engines cached for offline play!";
-          } else {
-            statusNote = (res && res.error) || "Could not cache offline engines.";
+          try {
+            const res = await root.VaibhavPWA.cacheOfflineEngines((done, total) => {
+              offlineStatus.progress = `Caching AI (${done}/${total})...`;
+              const btn = document.getElementById("hub-offline-btn");
+              if (btn) btn.textContent = offlineStatus.progress;
+            });
+            if (res && res.ok) {
+              offlineStatus.ready = true;
+              statusNote = "All WebAssembly AI engines cached for offline play!";
+            } else {
+              statusNote = (res && res.error) || "Could not cache offline engines.";
+            }
+          } catch (err) {
+            statusNote = (err && err.message) || "Could not cache offline engines.";
+          } finally {
+            offlineStatus.caching = false;
+            renderHub();
           }
-          renderHub();
         });
       }
 
@@ -1443,6 +1471,11 @@
           statusNote = res.ok
             ? `Imported backup successfully (${res.totalGames} saved games).`
             : res.error || "Import failed.";
+          confirmClearAll = false;
+          renderHub();
+        };
+        reader.onerror = () => {
+          statusNote = "Could not read backup file.";
           confirmClearAll = false;
           renderHub();
         };

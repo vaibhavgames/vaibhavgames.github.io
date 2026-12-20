@@ -1,4 +1,4 @@
-const CACHE_NAME = 'vaibhav-games-v17';
+const CACHE_NAME = 'vaibhav-games-v18';
 const ENGINE_CACHE_NAME = 'vaibhav-games-engines-v1';
 
 const PRECACHE_URLS = [
@@ -172,10 +172,10 @@ self.addEventListener('fetch', (event) => {
           }
           return networkResponse;
         } catch {
-          const cached = await cache.match(request);
+          const cached = await cache.match(request, { ignoreSearch: true });
           if (cached) return cached;
 
-          const fallback = await cache.match('./');
+          const fallback = await cache.match(new URL('./', self.registration.scope).href);
           if (fallback) return fallback;
 
           return Response.error();
@@ -294,7 +294,9 @@ self.addEventListener('message', (event) => {
           let match = await cache.match(absUrl);
           if (!match) {
             const resp = await fetch(absUrl);
-            if (!resp.ok) throw new Error(`Failed to fetch ${relUrl} (${resp.status})`);
+            if (!resp || !resp.ok || resp.type !== 'basic' || resp.redirected) {
+              throw new Error(`Failed to fetch ${relUrl} (${resp ? resp.status : 'network error'})`);
+            }
             await cache.put(absUrl, resp.clone());
           }
           cachedCount += 1;

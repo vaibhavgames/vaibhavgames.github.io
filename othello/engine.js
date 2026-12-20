@@ -283,14 +283,16 @@
       else if (p === opp) posScore -= POS_WEIGHTS[sq];
     }
 
-    // Remove X/C-square penalty once the adjacent corner is occupied.
+    // Remove X/C-square penalty when the adjacent corner belongs to the same side.
     for (const c of CORNERS) {
       const owner = board[c];
       if (!owner) continue;
       for (const adj of CORNER_ADJ[c]) {
         const adjOwner = board[adj];
-        if (adjOwner === color) posScore += (POS_WEIGHTS[adj] < 0 ? -POS_WEIGHTS[adj] + 15 : 10);
-        else if (adjOwner === opp) posScore -= (POS_WEIGHTS[adj] < 0 ? -POS_WEIGHTS[adj] + 15 : 10);
+        if (adjOwner !== owner) continue;
+        const bonus = POS_WEIGHTS[adj] < 0 ? -POS_WEIGHTS[adj] + 15 : 10;
+        if (adjOwner === color) posScore += bonus;
+        else if (adjOwner === opp) posScore -= bonus;
       }
     }
 

@@ -474,3 +474,91 @@ test("Replay builds timelines and formats exports for Othello, Connect Four, Sho
   assert.ok(sgf.includes("SZ[9]"));
   assert.ok(sgf.includes(";B[ee];W[cg];B[]"));
 });
+
+test("Regression: audit fixes for validation, XSS hardening, clock, glicko2, replay, chess, and connect-four", () => {
+  // 1. Storage prototype safety, strict import validation, XSS field sanitization, soundEnabled preservation, AI-only draws
+  Storage.clearAllData();
+  assert.equal(Storage.getStats("constructor"), null);
+  assert.equal(Storage.getScoreboard("constructor").X, 0);
+
+  const badImport = Storage.importAllData(JSON.stringify({ data: { stats: "not-an-object" } }));
+  assert.equal(badImport.ok, false);
+
+  const sanitizedImport = Storage.importAllData(JSON.stringify({
+    data: {
+      preferences: { chess: { soundEnabled: false } },
+      activeGames: { chess: ["bad-array"] },
+      history: {
+        chess: [{ id: "xss-1", game: "chess", moveCount: "<img src=x onerror=1>", ratingChange: { playerBefore: "<b>", playerAfter: 1500 } }],
+      },
+    },
+  }));
+  assert.equal(sanitizedImport.ok, true);
+  assert.equal(Storage.getPreferences("chess").soundEnabled, false);
+  assert.equal(Storage.getActiveGame("chess"), null);
+  const importedEntry = Storage.getHistory("chess")[0];
+  assert.equal(typeof importedEntry.moveCount, "number");
+  assert.equal(importedEntry.ratingChange, null);
+
+  Storage.clearAllData();
+  Storage.recordCompletedGame("chess", { mode: "pvp", outcomeForUser: "draw", moveCount: 10 });
+  const chessStats = Storage.getStats("chess");
+  assert.equal(chessStats.draws, 0);
+  assert.equal(chessStats.byMode.pvp.draws, 1);
+
+  // 2. Glicko-2 score guard & vol clamping
+  const pr = Glicko2.createPlayerRating({ vol: 1e200 });
+  assert.equal(pr.vol, 0.2);
+  const upd = Glicko2.updateOne({ rating: 1500, rd: 350, vol: 0.09 }, { rating: 1500, rd: 150 }, undefined);
+  assert.equal(Number.isFinite(upd.rating), true);
+
+  // 3. Clock sub-100ms formatting & read-only serialize()
+  assert.equal(Clock.formatClockMs(50), "0:00.1");
+  let now = 0;
+  let flagged = false;
+  const clk = Clock.createMatchClock({
+    presetId: "5+0",
+    now: () => now,
+    onFlag: () => { flagged = true; },
+  });
+  clk.onMoveComplete("b", "w", true);
+  now = 300001;
+  const snap = clk.serialize();
+  assert.equal(snap.remaining.w, 0);
+  assert.equal(flagged, false);
+  clk.destroy();
+
+  // 4. Replay XSS parser rejection, Go resumed-scoring replay, formatGoSgf Draw
+  const badTtt = Replay.buildReplayTimeline({ game: "tic-tac-toe", moves: ["X → R1,C1 <img src=x>"] });
+  assert.equal(badTtt.ok, false);
+  const badDraughts = Replay.buildReplayTimeline({ game: "draughts", moves: ["32-28 <img src=x>"] });
+  assert.equal(badDraughts.ok, false);
+  const resumedGo = Replay.buildReplayTimeline({
+    game: "go",
+    variant: "9x9",
+    moves: ["D4", "pass", "pass", "E5", "pass", "pass"],
+    endReason: "score",
+  });
+  assert.equal(resumedGo.ok, true);
+  assert.equal(resumedGo.frames.length, 7);
+  assert.ok(Replay.formatGoSgf({ game: "go", variant: "9x9", moves: ["E5", "pass"], endReason: "score" }).includes("RE[Draw]"));
+
+  // 5. Chess getLegalMoves returns [] after timeout
+  const ChessEngine = require("../chess/engine.js");
+  const cg = ChessEngine.createGame();
+  assert.equal(ChessEngine.timeoutGame(cg, "w"), true);
+  assert.deepEqual(ChessEngine.getLegalMoves(cg), []);
+
+  // 6. Connect Four restoreGame recomputes heights & Level 8 completes within budget
+  const C4 = require("../connect-four/engine.js");
+  const g4 = C4.createGame();
+  C4.makeMove(g4, 3);
+  const restored = C4.restoreGame({ board: g4.board.slice(), turn: g4.turn, history: g4.history.slice() });
+  assert.equal(restored.heights[3], 1);
+  const t0 = Date.now();
+  const c4Move = C4.chooseAiMove(g4, "8");
+  const elapsed = Date.now() - t0;
+  assert.ok(Number.isInteger(c4Move) && c4Move >= 0 && c4Move < C4.COLS);
+  assert.ok(elapsed < 1500, `Connect Four Lvl 8 should stay responsive (took ${elapsed}ms)`);
+});
+

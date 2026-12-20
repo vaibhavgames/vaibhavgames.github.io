@@ -151,11 +151,14 @@
   }
 
   function renderControls() {
-    const locked = game.history.length > 0 && !game.isOver;
+    const locked = Boolean(activeReplay) || (game.history.length > 0 && !game.isOver);
+    const controlsEl = document.querySelector(".controls");
+    if (controlsEl) controlsEl.classList.toggle("hidden", Boolean(activeReplay));
     modeBtns.forEach((b) => {
       const active = b.dataset.mode === mode;
       b.classList.toggle("active", active);
       b.setAttribute("aria-pressed", String(active));
+      b.disabled = Boolean(activeReplay);
     });
     diffBtns.forEach((b) => {
       const active = b.dataset.difficulty === difficulty;
@@ -176,10 +179,12 @@
       b.disabled = locked;
     });
     difficultyGroup.classList.toggle("hidden", mode !== "ai");
+    difficultyGroup.classList.toggle("is-locked", locked && mode === "ai");
     colorGroup.classList.toggle("hidden", mode !== "ai");
-    lockNoteEl.classList.toggle("hidden", !locked || mode !== "ai");
-    engineLevelBadge.textContent = difficulty === "8" ? "Solver • Unbeatable" : `Solver • Lvl ${difficulty}`;
-    undoBtn.disabled = Boolean(activeReplay) || game.undoStack.length === 0 || aiThinking;
+    lockNoteEl.classList.toggle("hidden", !locked || Boolean(activeReplay));
+    engineLevelBadge.textContent = `Solver • Lvl ${difficulty}`;
+    const minUndo = mode === "ai" && humanColor === "y" ? 2 : 1;
+    undoBtn.disabled = Boolean(activeReplay) || game.isOver || aiThinking || game.undoStack.length < minUndo;
     resignBtn.disabled = Boolean(activeReplay) || game.isOver || game.history.length === 0;
     renderRatings();
   }
@@ -201,7 +206,8 @@
       const ms = s.remaining[side] ?? 0;
       el.textContent = ClockMod.formatClockMs(ms);
       el.classList.toggle("active", s.running && s.activeSide === side);
-      el.classList.toggle("low", ms > 0 && ms < 20000);
+      el.classList.toggle("low-time", ms > 0 && ms <= 30000);
+      el.classList.toggle("flagged", ms === 0 || timedOutBy === side);
     });
   }
 
@@ -230,14 +236,15 @@
     }
   }
 
-  function renderColHeaders() {
+  function renderColHeaders(turnOverride) {
     const canDrop = isHumanTurn();
+    const displayTurn = turnOverride || game.turn;
     const frag = document.createDocumentFragment();
     for (let c = 0; c < Engine.COLS; c += 1) {
       const btn = document.createElement("button");
       btn.type = "button";
       btn.dataset.col = String(c);
-      btn.className = `c4-drop-btn turn-${game.turn}`;
+      btn.className = `c4-drop-btn turn-${displayTurn}`;
       btn.textContent = String(c + 1);
       btn.disabled = !canDrop || game.heights[c] >= Engine.ROWS;
       btn.setAttribute("aria-label", `Drop disc in column ${c + 1}`);
@@ -314,7 +321,7 @@
 
     boardEl.innerHTML = "";
     boardEl.appendChild(frag);
-    renderColHeaders();
+    renderColHeaders(frame && frame.turn);
     renderStrips();
     highlightHoverCol();
   }
@@ -420,9 +427,13 @@
     if (!rec) return;
 
     playDropSound(Boolean(game.winner));
-    if (matchClock) matchClock.onMoveComplete(rec.mover, game.turn, true);
-    if (game.isOver) recordIfFinished();
-    else persistActive();
+    if (game.isOver) {
+      if (matchClock) matchClock.stop();
+      recordIfFinished();
+    } else {
+      if (matchClock && !matchClock.onMoveComplete(rec.mover, game.turn, true)) return;
+      persistActive();
+    }
     renderAll();
     maybeScheduleAi();
   }
@@ -446,7 +457,11 @@
         const rec = Engine.makeMove(game, col, true);
         if (rec) {
           playDropSound(Boolean(game.winner));
-          if (matchClock) matchClock.onMoveComplete(rec.mover, game.turn, true);
+          if (game.isOver) {
+            if (matchClock) matchClock.stop();
+          } else if (matchClock && !matchClock.onMoveComplete(rec.mover, game.turn, true)) {
+            return;
+          }
         }
       }
       if (game.isOver) recordIfFinished();
@@ -496,7 +511,8 @@
   }
 
   function handleUndo() {
-    if (activeReplay || aiThinking || game.undoStack.length === 0) return;
+    const minUndo = mode === "ai" && humanColor === "y" ? 2 : 1;
+    if (activeReplay || aiThinking || game.isOver || game.undoStack.length < minUndo) return;
     if (resignConfirm) resignConfirm.reset();
     if (mode === "ai") {
       Engine.undoMove(game);
@@ -506,11 +522,16 @@
     } else {
       Engine.undoMove(game);
     }
+    if (matchClock && matchClock.isEnabled()) {
+      if (game.history.length === 0) matchClock.setPreset(timeControl);
+      else matchClock.resumeTurn(game.turn);
+    }
     gameRecorded = false;
     resignedBy = null;
     timedOutBy = null;
     persistActive();
     renderAll();
+    maybeScheduleAi();
   }
 
   function exitReplay() {
@@ -556,7 +577,8 @@
   }
 
   document.addEventListener("keydown", (e) => {
-    if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA")) return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA" || e.target.tagName === "SELECT" || e.target.isContentEditable)) return;
     if (/^[1-7]$/.test(e.key) && isHumanTurn()) {
       handleHumanDrop(Number(e.key) - 1);
     }

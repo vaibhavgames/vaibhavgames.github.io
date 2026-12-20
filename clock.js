@@ -20,7 +20,7 @@
   function formatClockMs(ms) {
     const clamped = Math.max(0, Number.isFinite(ms) ? ms : 0);
     if (clamped > 0 && clamped < 10000) {
-      const totalTenths = Math.floor(clamped / 100);
+      const totalTenths = Math.max(1, Math.floor(clamped / 100));
       const secs = Math.floor(totalTenths / 10);
       const tenths = totalTenths % 10;
       return `0:${String(secs).padStart(2, "0")}.${tenths}`;
@@ -58,8 +58,9 @@
     function ensureTicker() {
       if (intervalId !== null || !running || paused || preset.id === "off") return;
       intervalId = setInterval(() => {
-        flush();
-        onTick(getSnapshot());
+        if (flush()) {
+          onTick(getSnapshot());
+        }
       }, 100);
     }
 
@@ -141,6 +142,16 @@
 
     function resumeTurn(side) {
       if (!isEnabled()) return;
+      if ((remaining[side] ?? preset.initialMs) <= 0) {
+        clearTicker();
+        activeSide = side;
+        running = false;
+        paused = false;
+        lastStamp = null;
+        onTick(getSnapshot());
+        onFlag(side);
+        return;
+      }
       activeSide = side;
       running = true;
       lastStamp = nowFn();
@@ -200,12 +211,11 @@
     }
 
     function serialize() {
-      flush();
       return {
         timeControl: preset.id,
         remaining: {
-          [sides[0]]: remaining[sides[0]],
-          [sides[1]]: remaining[sides[1]],
+          [sides[0]]: getRemaining(sides[0]),
+          [sides[1]]: getRemaining(sides[1]),
         },
       };
     }

@@ -23,6 +23,15 @@
     return "4";
   }
 
+  function escapeHtml(text) {
+    return String(text ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
   const initialPrefs = Storage
     ? Storage.getPreferences(GAME_ID)
     : { mode: "ai", difficulty: "4", humanColor: "w", soundEnabled: true };
@@ -529,6 +538,7 @@
 
   function handleTimeOut(loserColor) {
     if (state.replay || state.game.status !== "playing") return;
+    if (resignConfirm) resignConfirm.reset();
     cancelPendingAi();
     state.isAiThinking = false;
     state.pendingPromotion = null;
@@ -664,10 +674,10 @@
       for (let i = 0; i < moves.length; i += 2) {
         const moveNum = Math.floor(i / 2) + 1;
         const m1 = moves[i]
-          ? `<button type="button" class="replay-move-btn${activeIdx === i + 1 ? " active" : ""}" data-replay-ply="${i + 1}">${moves[i]}</button>`
+          ? `<button type="button" class="replay-move-btn${activeIdx === i + 1 ? " active" : ""}" data-replay-ply="${i + 1}">${escapeHtml(moves[i])}</button>`
           : `<span class="move-san"></span>`;
         const m2 = moves[i + 1]
-          ? `<button type="button" class="replay-move-btn${activeIdx === i + 2 ? " active" : ""}" data-replay-ply="${i + 2}">${moves[i + 1]}</button>`
+          ? `<button type="button" class="replay-move-btn${activeIdx === i + 2 ? " active" : ""}" data-replay-ply="${i + 2}">${escapeHtml(moves[i + 1])}</button>`
           : `<span class="move-san"></span>`;
         rows.push(`<li class="move-row"><span class="move-num">${moveNum}.</span>${m1}${m2}</li>`);
       }
@@ -924,8 +934,7 @@
     const minUndo = state.mode === "ai" && state.humanColor === "b" ? 2 : 1;
     undoBtn.disabled =
       state.isAiThinking ||
-      state.game.status === "resigned" ||
-      state.game.status === "timeout" ||
+      state.game.status !== "playing" ||
       state.game.history.length < minUndo;
     resignBtn.disabled = state.game.status !== "playing" || state.game.history.length === 0;
   }
@@ -1231,6 +1240,10 @@
       setTimeout(() => {
         if (!sawUciOk && !sfReady) {
           sfBootFailed = true;
+          if (sfWorker) {
+            sfWorker.terminate();
+            sfWorker = null;
+          }
           setEngineLoading(false);
           sfDownloadProgress = null;
           renderStatus();
@@ -1377,6 +1390,7 @@
 
   function scheduleAiIfNeeded() {
     if (
+      state.replay ||
       state.mode !== "ai" ||
       state.game.status !== "playing" ||
       state.game.turn !== getAiColor()
@@ -1386,11 +1400,10 @@
       return;
     }
 
+    cancelPendingAi();
     state.isAiThinking = true;
     renderStatus();
     renderControls();
-
-    cancelPendingAi();
     const mySeq = aiSearchSeq;
     const positionCmd = Engine.gameToUciPosition(state.game);
     const levelKey = state.difficulty;
@@ -1540,7 +1553,9 @@
     const saved = Storage ? Storage.getActiveGame(GAME_ID) : null;
     if (
       saved &&
+      !saved.isFinished &&
       saved.game &&
+      saved.game.status === "playing" &&
       Array.isArray(saved.game.board) &&
       saved.game.board.length === 64 &&
       Array.isArray(saved.game.history) &&
@@ -1556,6 +1571,7 @@
       state.startedAt = Number.isFinite(saved.startedAt) ? saved.startedAt : Date.now();
       state.recorded = Boolean(saved.recorded);
       state.game = saved.game;
+      state.game.positionCounts = Object.assign(Object.create(null), saved.game.positionCounts || {});
       if (matchClock) {
         if (saved.clocks && saved.clocks.timeControl === state.timeControl) {
           matchClock.restore(saved.clocks);
@@ -1622,8 +1638,7 @@
     const minUndo = state.mode === "ai" && state.humanColor === "b" ? 2 : 1;
     if (
       state.isAiThinking ||
-      state.game.status === "resigned" ||
-      state.game.status === "timeout" ||
+      state.game.status !== "playing" ||
       state.game.history.length < minUndo
     ) return;
     if (resignConfirm) resignConfirm.reset();
@@ -1742,7 +1757,7 @@
         updateTargetHighlights();
       },
       onDrop: (fromSq, toSq) => {
-        if (!attemptMove(fromSq, toSq)) {
+        if (!canHumanAct() || !attemptMove(fromSq, toSq)) {
           clearSelection();
           renderBoard();
           return false;
@@ -1763,6 +1778,19 @@
         () => {
           if (state.replay && state.replay.frame && state.replay.frame.fen) {
             return state.replay.frame.fen;
+          }
+          if (state.viewPly !== null && state.viewPly < state.game.history.length) {
+            const clamped = Math.max(0, state.viewPly);
+            const sim = Engine.createGame(state.game.startFen || Engine.START_FEN);
+            for (let i = 0; i < clamped; i += 1) {
+              const m = state.game.history[i].move;
+              const legal = Engine.getLegalMoves(sim, m.from).find(
+                (lm) => lm.to === m.to && (lm.promotion || null) === (m.promotion || null)
+              );
+              if (!legal) break;
+              Engine.makeMove(sim, legal, true);
+            }
+            return Engine.gameToFen(sim);
           }
           return Engine.gameToFen(state.game);
         },
@@ -1829,7 +1857,7 @@
     }
   } else if (hasQuickLaunch) {
     if (modeParam === "ai" || modeParam === "pvp") state.mode = modeParam;
-    if (clockParam && Clock) state.timeControl = Clock.normalizeTimeControl(clockParam);
+    if (clockParam && Clock) state.timeControl = Clock.normalizeTimeControl(clockParam.trim().replace(/\s+/g, "+"));
     if (levelParam && /^[1-8]$/.test(levelParam)) state.difficulty = levelParam;
     if (colorParam === "w" || colorParam === "b") state.humanColor = colorParam;
     savePreferences();

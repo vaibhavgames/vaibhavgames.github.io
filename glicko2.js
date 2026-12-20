@@ -117,7 +117,7 @@
   function createPlayerRating(overrides = {}) {
     const rating = Number.isFinite(overrides.rating) ? Math.max(MIN_RATING, overrides.rating) : DEFAULT_RATING;
     const rd = Number.isFinite(overrides.rd) ? clamp(overrides.rd, MIN_RD, MAX_RD) : DEFAULT_RD;
-    const vol = Number.isFinite(overrides.vol) && overrides.vol > 0 ? overrides.vol : DEFAULT_VOL;
+    const vol = Number.isFinite(overrides.vol) && overrides.vol > 0 ? clamp(overrides.vol, 0.01, 0.2) : DEFAULT_VOL;
     const games = Number.isFinite(overrides.games) && overrides.games >= 0 ? Math.floor(overrides.games) : 0;
     const peakRating = Number.isFinite(overrides.peakRating)
       ? Math.max(rating, overrides.peakRating)
@@ -132,7 +132,7 @@
     const initial = getEngineInitialRating(gameId, difficulty);
     const rating = Number.isFinite(overrides.rating) ? Math.max(MIN_RATING, overrides.rating) : initial;
     const rd = Number.isFinite(overrides.rd) ? clamp(overrides.rd, MIN_RD, MAX_RD) : DEFAULT_ENGINE_RD;
-    const vol = Number.isFinite(overrides.vol) && overrides.vol > 0 ? overrides.vol : DEFAULT_VOL;
+    const vol = Number.isFinite(overrides.vol) && overrides.vol > 0 ? clamp(overrides.vol, 0.01, 0.2) : DEFAULT_VOL;
     const games = Number.isFinite(overrides.games) && overrides.games >= 0 ? Math.floor(overrides.games) : 0;
     const lastDelta = Number.isFinite(overrides.lastDelta) ? Math.round(overrides.lastDelta) : null;
     const updatedAt = Number.isFinite(overrides.updatedAt) ? overrides.updatedAt : null;
@@ -146,7 +146,7 @@
     }
     const rating = Number.isFinite(raw.rating) ? Math.max(MIN_RATING, raw.rating) : defaults.rating;
     const rd = Number.isFinite(raw.rd) ? clamp(raw.rd, MIN_RD, MAX_RD) : defaults.rd;
-    const vol = Number.isFinite(raw.vol) && raw.vol > 0 ? raw.vol : defaults.vol;
+    const vol = Number.isFinite(raw.vol) && raw.vol > 0 ? clamp(raw.vol, 0.01, 0.2) : defaults.vol;
     const games = Number.isFinite(raw.games) && raw.games >= 0 ? Math.floor(raw.games) : defaults.games;
     const out = {
       rating,
@@ -229,7 +229,8 @@
    * @param {number} score - 1 (win), 0.5 (draw), or 0 (loss)
    */
   function updateOne(player, opponent, score) {
-    const s = clamp(Number(score), 0, 1);
+    const rawScore = Number(score);
+    const s = Number.isFinite(rawScore) ? clamp(rawScore, 0, 1) : 0.5;
     const mu = (player.rating - DEFAULT_RATING) / SCALE;
     const phi = clamp(player.rd, MIN_RD, MAX_RD) / SCALE;
     const sigma = Number.isFinite(player.vol) && player.vol > 0 ? player.vol : DEFAULT_VOL;
@@ -265,18 +266,19 @@
    * @param {number} [timestamp]
    */
   function updatePair(playerRating, engineRating, playerScore, timestamp = Date.now()) {
-    const s = clamp(Number(playerScore), 0, 1);
+    const rawScore = Number(playerScore);
+    const s = Number.isFinite(rawScore) ? clamp(rawScore, 0, 1) : 0.5;
     const prevPlayer = {
       rating: Number.isFinite(playerRating?.rating) ? Math.max(MIN_RATING, playerRating.rating) : DEFAULT_RATING,
       rd: Number.isFinite(playerRating?.rd) ? clamp(playerRating.rd, MIN_RD, MAX_RD) : DEFAULT_RD,
-      vol: Number.isFinite(playerRating?.vol) && playerRating.vol > 0 ? playerRating.vol : DEFAULT_VOL,
+      vol: Number.isFinite(playerRating?.vol) && playerRating.vol > 0 ? clamp(playerRating.vol, 0.01, 0.2) : DEFAULT_VOL,
       games: Number.isFinite(playerRating?.games) && playerRating.games >= 0 ? Math.floor(playerRating.games) : 0,
       peakRating: Number.isFinite(playerRating?.peakRating) ? playerRating.peakRating : DEFAULT_RATING,
     };
     const prevEngine = {
       rating: Number.isFinite(engineRating?.rating) ? Math.max(MIN_RATING, engineRating.rating) : DEFAULT_RATING,
       rd: Number.isFinite(engineRating?.rd) ? clamp(engineRating.rd, MIN_RD, MAX_RD) : DEFAULT_ENGINE_RD,
-      vol: Number.isFinite(engineRating?.vol) && engineRating.vol > 0 ? engineRating.vol : DEFAULT_VOL,
+      vol: Number.isFinite(engineRating?.vol) && engineRating.vol > 0 ? clamp(engineRating.vol, 0.01, 0.2) : DEFAULT_VOL,
       games: Number.isFinite(engineRating?.games) && engineRating.games >= 0 ? Math.floor(engineRating.games) : 0,
     };
 

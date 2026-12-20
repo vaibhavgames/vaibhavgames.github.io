@@ -618,7 +618,7 @@
     }
 
     legal.sort((a, b) => scoreMoveHeuristic(b) - scoreMoveHeuristic(a));
-    const branchCap = Number(key) >= 7 ? 38 : 30;
+    const branchCap = key === "8" ? 50 : key === "7" ? 38 : 30;
     const candidates = limitSearchMoves(legal, Math.min(legal.length, branchCap + 10));
 
     const board = game.board.map((p) => (p ? { ...p } : null));
