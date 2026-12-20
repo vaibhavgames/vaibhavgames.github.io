@@ -28,6 +28,30 @@ Fast 3×3 strategy game.
 - **Side selection:** Play as `X` (First) or `O` (Second)
 - **Features:** Live scoreboard (Player X, Draws, Player O/AI), round reset, score reset, and toggleable sound effects
 
+### [Othello](othello/)
+Classic 8×8 Reversi strategy game.
+- **Modes:** vs AI (`Levels 1–8`, Alpha-Beta with mobility/corner heuristics and exact endgame solver) or local 2-player
+- **Side selection:** Play as Black (1st) or White (2nd)
+- **Features:** Legal move indicators with flip counts, forced-pass handling, match clocks, transcript export, move history, undo, and step-by-step replay
+
+### [Connect Four](connect-four/)
+Fast 7×6 gravity alignment game.
+- **Modes:** vs AI (`Levels 1–8`, BigInt bitboard Alpha-Beta solver with transposition table) or local 2-player
+- **Side selection:** Play as Red (1st) or Yellow (2nd)
+- **Features:** Column drop previews, keyboard shortcuts (`1–7`), winning-4 highlight, match clocks, move replay, and log export
+
+### [Shogi](shogi/)
+Traditional 9×9 Japanese Chess with full ruleset support.
+- **Modes:** vs AI (`Levels 1–8`, Alpha-Beta with material, promotion, and hand-piece evaluation) or local 2-player
+- **Side selection:** Play as Sente (1st) or Gote (2nd)
+- **Features:** Interactive piece drops (komadai), optional & mandatory promotions, nifu, dead-end drop bans, uchifuzume, SFEN/USI export, match clocks, board flip, and replay
+
+### [Go](go/)
+Classic Baduk / Weiqi on 9×9 and 13×13 boards.
+- **Modes:** vs AI (`Levels 1–8`, heuristic + Monte Carlo playout engine) or local 2-player
+- **Side selection:** Play as Black (1st) or White (2nd), komi `6.5`
+- **Features:** Group captures, suicide prevention, simple ko rule, double-pass area scoring with dead-group toggling, SGF export, match clocks, and replay
+
 ## Project Structure
 
 ```text
@@ -53,6 +77,10 @@ Fast 3×3 strategy game.
 │   ├── index.html
 │   ├── styles.css
 │   └── script.js
+├── othello/            # Othello game UI and engine
+├── connect-four/       # Connect Four game UI and bitboard solver
+├── shogi/              # Shogi game UI and engine
+├── go/                 # Go (9x9 & 13x13) game UI and MCTS engine
 ├── LICENSE
 └── README.md
 ```

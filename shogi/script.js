@@ -1,0 +1,821 @@
+(() => {
+  "use strict";
+
+  const Engine = window.ShogiEngine;
+  const Storage = window.VaibhavStorage;
+  const Replay = window.VaibhavReplay;
+  const HistoryUI = window.VaibhavHistoryUI;
+  const BoardNav = window.VaibhavBoardNav;
+  const ClockMod = window.VaibhavClock;
+  const Glicko2 = window.VaibhavGlicko2;
+
+  const GAME_ID = "shogi";
+
+  const boardEl = document.getElementById("board");
+  const topHandEl = document.getElementById("top-hand");
+  const bottomHandEl = document.getElementById("bottom-hand");
+  const statusEl = document.getElementById("status");
+  const ruleHintEl = document.getElementById("rule-hint");
+  const moveListEl = document.getElementById("move-list");
+  const moveCountEl = document.getElementById("move-count");
+  const undoBtn = document.getElementById("undo-btn");
+  const flipBtn = document.getElementById("flip-btn");
+  const resignBtn = document.getElementById("resign-btn");
+  const newGameBtn = document.getElementById("new-game-btn");
+  const copySfenBtn = document.getElementById("copy-sfen-btn");
+  const copyUsiBtn = document.getElementById("copy-usi-btn");
+  const statsBtn = document.getElementById("stats-btn");
+  const soundToggleBtn = document.getElementById("sound-toggle");
+  const soundIconEl = document.getElementById("sound-icon");
+  const replayMountEl = document.getElementById("replay-mount");
+
+  const promoModalEl = document.getElementById("promo-modal");
+  const promoDescEl = document.getElementById("promo-desc");
+  const promoYesBtn = document.getElementById("promo-yes-btn");
+  const promoNoBtn = document.getElementById("promo-no-btn");
+
+  const modeBtns = Array.from(document.querySelectorAll("[data-mode]"));
+  const diffBtns = Array.from(document.querySelectorAll("[data-difficulty]"));
+  const colorBtns = Array.from(document.querySelectorAll("[data-color]"));
+  const clockBtns = Array.from(document.querySelectorAll("[data-clock]"));
+  const difficultyGroup = document.getElementById("difficulty-group");
+  const colorGroup = document.getElementById("color-group");
+  const engineLevelBadge = document.getElementById("engine-level-badge");
+  const lockNoteEl = document.getElementById("difficulty-lock-note");
+  const playerRatingChip = document.getElementById("player-rating-chip");
+  const engineRatingChip = document.getElementById("engine-rating-chip");
+
+  const topSwatch = document.getElementById("top-swatch");
+  const topName = document.getElementById("top-name");
+  const topRating = document.getElementById("top-rating");
+  const topClock = document.getElementById("top-clock");
+  const bottomSwatch = document.getElementById("bottom-swatch");
+  const bottomName = document.getElementById("bottom-name");
+  const bottomRating = document.getElementById("bottom-rating");
+  const bottomClock = document.getElementById("bottom-clock");
+
+  const prefs = Storage ? Storage.getPreferences(GAME_ID) : {};
+  let mode = prefs.mode === "pvp" ? "pvp" : "ai";
+  let difficulty = Storage ? Storage.normalizeDifficulty(prefs.difficulty, "4") : "4";
+  let humanColor = prefs.humanColor === "w" ? "w" : "b";
+  let timeControl = ClockMod ? ClockMod.normalizeTimeControl(prefs.timeControl || "off") : "off";
+  let soundEnabled = Storage ? Storage.isSoundEnabled() : true;
+  let flipped = mode === "ai" && humanColor === "w";
+
+  let game = Engine.createGame();
+  let legalMovesCache = Engine.getLegalMoves(game);
+  let selectedSq = null;
+  let selectedHandType = null;
+  let pendingPromo = null;
+  let aiTimer = null;
+  let aiThinking = false;
+  let startedAt = Date.now();
+  let gameRecorded = false;
+  let resignedBy = null;
+  let timedOutBy = null;
+  let activeReplay = null;
+  let replayBoardBar = null;
+  let audioCtx = null;
+
+  const matchClock = ClockMod
+    ? ClockMod.createMatchClock({
+        sides: ["b", "w"],
+        presetId: timeControl,
+        onTick: renderClocks,
+        onFlag: handleTimeout,
+      })
+    : null;
+
+  const resignConfirm = HistoryUI
+    ? HistoryUI.createConfirmAction(resignBtn, {
+        defaultLabel: "Resign",
+        confirmLabel: "Confirm Resign?",
+        onConfirm: handleResign,
+      })
+    : null;
+
+  if (BoardNav) {
+    BoardNav.attachBoardKeyboardNav(boardEl, {
+      getSize: () => 9,
+      onEscape: () => {
+        selectedSq = null;
+        selectedHandType = null;
+        renderBoard();
+        renderHands();
+      },
+    });
+  }
+
+  function playKomaSound(isCapture = false) {
+    if (!soundEnabled) return;
+    try {
+      audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(isCapture ? 680 : 520, audioCtx.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(190, audioCtx.currentTime + 0.06);
+      gain.gain.setValueAtTime(0.09, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.07);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start();
+      osc.stop(audioCtx.currentTime + 0.08);
+    } catch {
+      // Ignore audio errors.
+    }
+  }
+
+  function syncSoundIcon() {
+    soundToggleBtn.setAttribute("aria-pressed", String(soundEnabled));
+    soundToggleBtn.title = soundEnabled ? "Sound On" : "Sound Off";
+    soundIconEl.textContent = soundEnabled ? "🔊" : "🔇";
+  }
+
+  function savePrefs() {
+    if (!Storage) return;
+    Storage.savePreferences(GAME_ID, { mode, difficulty, humanColor, timeControl, soundEnabled });
+  }
+
+  function isHumanTurn() {
+    if (activeReplay || game.isOver || aiThinking) return false;
+    return mode === "pvp" || game.turn === humanColor;
+  }
+
+  function persistActive() {
+    if (!Storage || activeReplay) return;
+    const hasProgress = game.history.length > 0 && !game.isOver;
+    if (!hasProgress) {
+      Storage.clearActiveGame(GAME_ID);
+      return;
+    }
+    Storage.saveActiveGame(GAME_ID, {
+      mode,
+      difficulty,
+      humanColor,
+      timeControl,
+      flipped,
+      hasProgress: true,
+      isFinished: game.isOver,
+      startedAt,
+      clock: matchClock ? matchClock.serialize() : null,
+      game: Engine.serializeGame(game),
+    });
+  }
+
+  function renderRatings() {
+    if (!Storage || !Glicko2) return;
+    const pr = Storage.getPlayerRating(GAME_ID);
+    const er = Storage.getEngineRating(GAME_ID, difficulty);
+    if (pr && playerRatingChip) {
+      const delta = pr.lastDelta !== null ? ` <span class="rating-delta ${pr.lastDelta > 0 ? "up" : pr.lastDelta < 0 ? "down" : "flat"}">${Glicko2.formatDelta(pr.lastDelta)}</span>` : "";
+      playerRatingChip.innerHTML = `You <strong>${Glicko2.formatRating(pr)}</strong>${delta}`;
+    }
+    if (er && engineRatingChip) {
+      const delta = er.lastDelta !== null ? ` <span class="rating-delta ${er.lastDelta > 0 ? "up" : er.lastDelta < 0 ? "down" : "flat"}">${Glicko2.formatDelta(er.lastDelta)}</span>` : "";
+      engineRatingChip.innerHTML = `Lvl ${difficulty} <strong>${Glicko2.formatRating(er)}</strong>${delta}`;
+    }
+  }
+
+  function renderControls() {
+    const locked = game.history.length > 0 && !game.isOver;
+    modeBtns.forEach((b) => {
+      const active = b.dataset.mode === mode;
+      b.classList.toggle("active", active);
+      b.setAttribute("aria-pressed", String(active));
+    });
+    diffBtns.forEach((b) => {
+      const active = b.dataset.difficulty === difficulty;
+      b.classList.toggle("active", active);
+      b.setAttribute("aria-pressed", String(active));
+      b.disabled = locked;
+    });
+    colorBtns.forEach((b) => {
+      const active = b.dataset.color === humanColor;
+      b.classList.toggle("active", active);
+      b.setAttribute("aria-pressed", String(active));
+      b.disabled = locked;
+    });
+    clockBtns.forEach((b) => {
+      const active = b.dataset.clock === timeControl;
+      b.classList.toggle("active", active);
+      b.setAttribute("aria-pressed", String(active));
+      b.disabled = locked;
+    });
+    difficultyGroup.classList.toggle("hidden", mode !== "ai");
+    colorGroup.classList.toggle("hidden", mode !== "ai");
+    lockNoteEl.classList.toggle("hidden", !locked || mode !== "ai");
+    engineLevelBadge.textContent = `Alpha-Beta • Lvl ${difficulty}`;
+    undoBtn.disabled = Boolean(activeReplay) || game.undoStack.length === 0 || aiThinking;
+    resignBtn.disabled = Boolean(activeReplay) || game.isOver || game.history.length === 0;
+    renderRatings();
+  }
+
+  function renderClocks(snap) {
+    if (!matchClock) return;
+    const s = snap || matchClock.getSnapshot();
+    const topSide = flipped ? "b" : "w";
+    const bottomSide = flipped ? "w" : "b";
+    [
+      [topClock, topSide],
+      [bottomClock, bottomSide],
+    ].forEach(([el, side]) => {
+      if (!s.enabled) {
+        el.classList.add("hidden");
+        return;
+      }
+      el.classList.remove("hidden");
+      const ms = s.remaining[side] ?? 0;
+      el.textContent = ClockMod.formatClockMs(ms);
+      el.classList.toggle("active", s.running && s.activeSide === side);
+      el.classList.toggle("low", ms > 0 && ms < 20000);
+    });
+  }
+
+  function renderStrips() {
+    const topSide = flipped ? "b" : "w";
+    const bottomSide = flipped ? "w" : "b";
+    topSwatch.className = `player-swatch ${topSide === "b" ? "swatch-black" : "swatch-white"}`;
+    bottomSwatch.className = `player-swatch ${bottomSide === "b" ? "swatch-black" : "swatch-white"}`;
+
+    const sideLabel = (c) => (c === "b" ? "Sente" : "Gote");
+    if (mode === "ai") {
+      topName.textContent = topSide === humanColor ? `You (${sideLabel(topSide)})` : `AI (${sideLabel(topSide)})`;
+      bottomName.textContent = bottomSide === humanColor ? `You (${sideLabel(bottomSide)})` : `AI (${sideLabel(bottomSide)})`;
+      if (Storage && Glicko2) {
+        const er = Storage.getEngineRating(GAME_ID, difficulty);
+        const pr = Storage.getPlayerRating(GAME_ID);
+        topRating.textContent = topSide === humanColor ? (pr ? Glicko2.formatRating(pr) : "") : (er ? Glicko2.formatRating(er) : "");
+        bottomRating.textContent = bottomSide === humanColor ? (pr ? Glicko2.formatRating(pr) : "") : (er ? Glicko2.formatRating(er) : "");
+        topRating.classList.remove("hidden");
+        bottomRating.classList.remove("hidden");
+      }
+    } else {
+      topName.textContent = `${topSide === "b" ? "Player 1" : "Player 2"} (${sideLabel(topSide)})`;
+      bottomName.textContent = `${bottomSide === "b" ? "Player 1" : "Player 2"} (${sideLabel(bottomSide)})`;
+      topRating.classList.add("hidden");
+      bottomRating.classList.add("hidden");
+    }
+  }
+
+  function renderHandTray(container, color, handArr, interactive) {
+    container.innerHTML = "";
+    const counts = new Map();
+    for (const t of handArr) counts.set(t, (counts.get(t) || 0) + 1);
+    const ordered = Engine.HAND_ORDER.filter((t) => counts.has(t));
+
+    if (ordered.length === 0) {
+      const empty = document.createElement("span");
+      empty.className = "hand-empty-label";
+      empty.textContent = `${color === "b" ? "Sente" : "Gote"} hand: empty`;
+      container.appendChild(empty);
+      return;
+    }
+
+    for (const type of ordered) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "hand-piece-btn";
+      const isSelected = interactive && selectedHandType === type && color === game.turn;
+      if (isSelected) btn.classList.add("selected");
+      btn.disabled = !interactive || color !== game.turn;
+      btn.innerHTML = `${Engine.KANJI[type]} <span>${type}</span>${
+        counts.get(type) > 1 ? `<span class="hand-count">${counts.get(type)}</span>` : ""
+      }`;
+      btn.setAttribute("aria-label", `Drop ${Engine.PIECE_NAMES[type]} (${counts.get(type)})`);
+      if (!btn.disabled) {
+        btn.addEventListener("click", () => {
+          selectedSq = null;
+          selectedHandType = selectedHandType === type ? null : type;
+          renderBoard();
+          renderHands();
+        });
+      }
+      container.appendChild(btn);
+    }
+  }
+
+  function renderHands(frame = null) {
+    const hands = frame ? (frame.captured || { b: [], w: [] }) : game.hands;
+    const topSide = flipped ? "b" : "w";
+    const bottomSide = flipped ? "w" : "b";
+    const interactive = !frame && isHumanTurn();
+    renderHandTray(topHandEl, topSide, hands[topSide] || [], interactive);
+    renderHandTray(bottomHandEl, bottomSide, hands[bottomSide] || [], interactive);
+  }
+
+  function renderBoard(frame = null) {
+    const focusSq = BoardNav ? BoardNav.captureBoardFocus(boardEl) : null;
+    const state = frame && frame.fullBoard ? frame.fullBoard : game;
+    const board = state.board;
+    const lastSet = new Set(frame ? (frame.highlightSquares || []) : game.lastMoveSquares);
+    const inCheck = Boolean(state.inCheck);
+
+    const legalDests = new Set();
+    if (!frame && isHumanTurn()) {
+      if (selectedHandType) {
+        for (const m of legalMovesCache) {
+          if (m.kind === "drop" && m.pieceType === selectedHandType) legalDests.add(m.to);
+        }
+      } else if (selectedSq !== null) {
+        for (const m of legalMovesCache) {
+          if (m.kind === "move" && m.from === selectedSq) legalDests.add(m.to);
+        }
+      }
+    }
+
+    const frag = document.createDocumentFragment();
+    for (let vr = 0; vr < 9; vr += 1) {
+      for (let vc = 0; vc < 9; vc += 1) {
+        const r = flipped ? 8 - vr : vr;
+        const c = flipped ? 8 - vc : vc;
+        const sq = Engine.coordsToSq(r, c);
+        const piece = board[sq];
+
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "shogi-sq";
+        btn.dataset.square = String(sq);
+        btn.setAttribute("role", "gridcell");
+
+        if (lastSet.has(sq)) btn.classList.add("last-move");
+        if (selectedSq === sq) btn.classList.add("selected");
+        if (legalDests.has(sq)) {
+          btn.classList.add(piece ? "legal-cap" : "legal-dest", "clickable");
+        }
+        if (inCheck && piece && piece.type === "K" && piece.color === state.turn) {
+          btn.classList.add("in-check");
+        }
+        if (!frame && isHumanTurn() && piece && piece.color === game.turn) {
+          btn.classList.add("clickable");
+        }
+
+        const coord = Engine.sqToUsi(sq);
+        btn.setAttribute(
+          "aria-label",
+          piece ? `${coord}, ${piece.color === "b" ? "Sente" : "Gote"} ${Engine.pieceName(piece)}` : `${coord}, empty`
+        );
+
+        if (piece) {
+          const isBottomFacing = flipped ? piece.color === "w" : piece.color === "b";
+          const koma = document.createElement("span");
+          koma.className = `koma${isBottomFacing ? "" : " gote"}${piece.promoted ? " promo" : ""}`;
+          const kanji = document.createElement("span");
+          kanji.className = "koma-kanji";
+          kanji.textContent = Engine.pieceKanji(piece);
+          const sub = document.createElement("span");
+          sub.className = "koma-sub";
+          sub.textContent = piece.promoted ? `+${piece.type}` : piece.type;
+          koma.append(kanji, sub);
+          btn.appendChild(koma);
+        }
+
+        if (!frame) {
+          btn.addEventListener("click", () => handleSquareClick(sq));
+        }
+        frag.appendChild(btn);
+      }
+    }
+
+    boardEl.innerHTML = "";
+    boardEl.appendChild(frag);
+    renderStrips();
+    renderHands(frame);
+    if (BoardNav && focusSq !== null) BoardNav.restoreBoardFocus(boardEl, focusSq);
+  }
+
+  function handleSquareClick(sq) {
+    if (!isHumanTurn()) return;
+    if (resignConfirm) resignConfirm.reset();
+
+    // Handle drop placement
+    if (selectedHandType) {
+      const dropMove = legalMovesCache.find(
+        (m) => m.kind === "drop" && m.pieceType === selectedHandType && m.to === sq
+      );
+      if (dropMove) {
+        selectedHandType = null;
+        commitHumanMove(dropMove);
+        return;
+      }
+      selectedHandType = null;
+    }
+
+    // Handle moving selected board piece
+    if (selectedSq !== null) {
+      const matching = legalMovesCache.filter(
+        (m) => m.kind === "move" && m.from === selectedSq && m.to === sq
+      );
+      if (matching.length === 1) {
+        selectedSq = null;
+        commitHumanMove(matching[0]);
+        return;
+      }
+      if (matching.length === 2) {
+        const promoMove = matching.find((m) => m.promote);
+        const keepMove = matching.find((m) => !m.promote);
+        openPromoDialog(promoMove, keepMove);
+        return;
+      }
+    }
+
+    const piece = game.board[sq];
+    if (piece && piece.color === game.turn) {
+      selectedSq = selectedSq === sq ? null : sq;
+    } else {
+      selectedSq = null;
+    }
+    renderBoard();
+  }
+
+  function openPromoDialog(promoMove, keepMove) {
+    pendingPromo = { promoMove, keepMove };
+    promoDescEl.textContent = `Promote ${Engine.PIECE_NAMES[promoMove.pieceType]} to ${Engine.PIECE_NAMES[`+${promoMove.pieceType}`]}?`;
+    promoModalEl.classList.remove("hidden");
+  }
+
+  function closePromoDialog() {
+    pendingPromo = null;
+    promoModalEl.classList.add("hidden");
+  }
+
+  function commitHumanMove(move) {
+    const rec = Engine.makeMove(game, move, true);
+    if (!rec) return;
+    playKomaSound(Boolean(move.captured));
+    legalMovesCache = Engine.getLegalMoves(game);
+    if (matchClock) matchClock.onMoveComplete(rec.mover, game.turn, true);
+    if (game.isOver) recordIfFinished();
+    else persistActive();
+    renderAll();
+    maybeScheduleAi();
+  }
+
+  function maybeScheduleAi() {
+    clearTimeout(aiTimer);
+    if (activeReplay || game.isOver || mode !== "ai" || game.turn === humanColor) {
+      aiThinking = false;
+      updateStatus();
+      return;
+    }
+    aiThinking = true;
+    updateStatus();
+    renderControls();
+    aiTimer = setTimeout(() => {
+      aiThinking = false;
+      if (activeReplay || game.isOver || mode !== "ai" || game.turn === humanColor) return;
+      const move = Engine.chooseAiMove(game, difficulty);
+      if (move) {
+        const rec = Engine.makeMove(game, move, true);
+        if (rec) {
+          playKomaSound(Boolean(move.captured));
+          legalMovesCache = Engine.getLegalMoves(game);
+          if (matchClock) matchClock.onMoveComplete(rec.mover, game.turn, true);
+        }
+      }
+      if (game.isOver) recordIfFinished();
+      else persistActive();
+      renderAll();
+    }, 180);
+  }
+
+  function renderHistory() {
+    const moves = game.history;
+    moveListEl.innerHTML = "";
+    for (let i = 0; i < moves.length; i += 2) {
+      const li = document.createElement("li");
+      li.className = "move-row";
+      const num = document.createElement("span");
+      num.className = "move-num";
+      num.textContent = `${Math.floor(i / 2) + 1}.`;
+      const m1 = document.createElement("span");
+      m1.textContent = moves[i] || "";
+      const m2 = document.createElement("span");
+      m2.textContent = moves[i + 1] || "";
+      li.append(num, m1, m2);
+      moveListEl.appendChild(li);
+    }
+    moveCountEl.textContent = `${moves.length} ${moves.length === 1 ? "move" : "moves"}`;
+    moveListEl.scrollTop = moveListEl.scrollHeight;
+  }
+
+  function buildResultLabel() {
+    const name = (c) => (c === "b" ? "Sente" : "Gote");
+    if (resignedBy) {
+      const winner = Engine.opponent(resignedBy);
+      const label = mode === "ai"
+        ? (winner === humanColor ? "You win" : "AI wins")
+        : `${name(winner)} wins`;
+      return `${name(resignedBy)} resigned — ${label}`;
+    }
+    if (timedOutBy) {
+      const winner = Engine.opponent(timedOutBy);
+      const label = mode === "ai"
+        ? (winner === humanColor ? "You win" : "AI wins")
+        : `${name(winner)} wins`;
+      return `Time out — ${label}`;
+    }
+    if (!game.winner) return "Draw";
+    if (mode === "ai") {
+      return `Checkmate — ${game.winner === humanColor ? "You win" : "AI wins"}`;
+    }
+    return `Checkmate — ${name(game.winner)} wins`;
+  }
+
+  function updateStatus() {
+    if (activeReplay) {
+      statusEl.textContent = "Viewing saved game replay";
+      ruleHintEl.classList.add("hidden");
+      return;
+    }
+    if (game.isOver) {
+      statusEl.textContent = buildResultLabel();
+      ruleHintEl.classList.add("hidden");
+      return;
+    }
+    const sideLabel = game.turn === "b" ? "Sente" : "Gote";
+    if (aiThinking) {
+      statusEl.textContent = `AI (${sideLabel}) is thinking…`;
+    } else if (mode === "ai") {
+      statusEl.textContent = game.turn === humanColor ? `Your turn (${sideLabel})` : `AI (${sideLabel}) to move`;
+    } else {
+      statusEl.textContent = `${sideLabel} to move`;
+    }
+    if (game.inCheck) {
+      ruleHintEl.textContent = "Check! Escape check or capture the checking piece.";
+      ruleHintEl.classList.remove("hidden");
+    } else if (selectedHandType) {
+      ruleHintEl.textContent = `Click a highlighted square to drop ${Engine.PIECE_NAMES[selectedHandType]}.`;
+      ruleHintEl.classList.remove("hidden");
+    } else {
+      ruleHintEl.classList.add("hidden");
+    }
+  }
+
+  function recordIfFinished() {
+    if (!Storage || gameRecorded || !game.isOver) return;
+    gameRecorded = true;
+    if (matchClock) matchClock.stop();
+
+    const winner = game.winner;
+    let outcomeForUser = "draw";
+    if (mode === "ai") {
+      if (winner === humanColor) outcomeForUser = "win";
+      else if (winner && winner !== humanColor) outcomeForUser = "loss";
+    } else {
+      if (winner === "b") outcomeForUser = "p1_win";
+      else if (winner === "w") outcomeForUser = "p2_win";
+    }
+
+    Storage.recordCompletedGame(GAME_ID, {
+      mode,
+      difficulty,
+      humanSide: mode === "ai" ? humanColor : null,
+      winnerSide: winner,
+      outcomeForUser,
+      endReason: game.endReason || "checkmate",
+      resultLabel: buildResultLabel(),
+      moveCount: game.history.length,
+      moves: game.history.slice(),
+      finalBoard: Engine.snapshotBoard(game.board),
+      startedAt,
+      endedAt: Date.now(),
+    });
+    Storage.clearActiveGame(GAME_ID);
+    renderRatings();
+  }
+
+  function handleResign() {
+    if (activeReplay || game.isOver) return;
+    clearTimeout(aiTimer);
+    aiThinking = false;
+    resignedBy = mode === "ai" ? humanColor : game.turn;
+    game.isOver = true;
+    game.winner = Engine.opponent(resignedBy);
+    game.endReason = "resignation";
+    recordIfFinished();
+    renderAll();
+  }
+
+  function handleTimeout(flaggedSide) {
+    if (activeReplay || game.isOver) return;
+    clearTimeout(aiTimer);
+    aiThinking = false;
+    timedOutBy = flaggedSide;
+    game.isOver = true;
+    game.winner = Engine.opponent(flaggedSide);
+    game.endReason = "timeout";
+    recordIfFinished();
+    renderAll();
+  }
+
+  function startNewGame() {
+    exitReplay();
+    closePromoDialog();
+    clearTimeout(aiTimer);
+    aiThinking = false;
+    if (resignConfirm) resignConfirm.reset();
+    selectedSq = null;
+    selectedHandType = null;
+    game = Engine.createGame();
+    legalMovesCache = Engine.getLegalMoves(game);
+    flipped = mode === "ai" && humanColor === "w";
+    startedAt = Date.now();
+    gameRecorded = false;
+    resignedBy = null;
+    timedOutBy = null;
+    if (matchClock) matchClock.setPreset(timeControl);
+    if (Storage) Storage.clearActiveGame(GAME_ID);
+    renderAll();
+    maybeScheduleAi();
+  }
+
+  function handleUndo() {
+    if (activeReplay || aiThinking || game.undoStack.length === 0) return;
+    if (resignConfirm) resignConfirm.reset();
+    selectedSq = null;
+    selectedHandType = null;
+    if (mode === "ai") {
+      Engine.undoMove(game);
+      while (game.undoStack.length > 0 && game.turn !== humanColor) {
+        Engine.undoMove(game);
+      }
+    } else {
+      Engine.undoMove(game);
+    }
+    legalMovesCache = Engine.getLegalMoves(game);
+    gameRecorded = false;
+    resignedBy = null;
+    timedOutBy = null;
+    persistActive();
+    renderAll();
+  }
+
+  function exitReplay() {
+    if (activeReplay) {
+      activeReplay.destroy();
+      activeReplay = null;
+    }
+    replayBoardBar = null;
+    replayMountEl.classList.add("hidden");
+    replayMountEl.innerHTML = "";
+  }
+
+  function startBoardReplay(entry) {
+    if (!Replay) return;
+    const timeline = Replay.buildReplayTimeline(entry);
+    if (!timeline.ok || timeline.frames.length < 2) return;
+    clearTimeout(aiTimer);
+    aiThinking = false;
+    exitReplay();
+    activeReplay = Replay.createReplayPlayer({
+      timeline,
+      initialIndex: 0,
+      onFrame: (frame) => renderBoard(frame),
+      onStateChange: (st) => {
+        if (replayBoardBar) replayBoardBar.sync(st);
+      },
+    });
+    replayBoardBar = Replay.mountBoardReplayBar(replayMountEl, entry, activeReplay, () => {
+      exitReplay();
+      renderAll();
+    });
+    activeReplay.emitCurrent();
+    renderControls();
+    updateStatus();
+  }
+
+  function renderAll() {
+    renderBoard();
+    renderHistory();
+    renderControls();
+    renderClocks();
+    updateStatus();
+  }
+
+  promoYesBtn.addEventListener("click", () => {
+    if (!pendingPromo) return;
+    const move = pendingPromo.promoMove;
+    closePromoDialog();
+    selectedSq = null;
+    commitHumanMove(move);
+  });
+
+  promoNoBtn.addEventListener("click", () => {
+    if (!pendingPromo) return;
+    const move = pendingPromo.keepMove;
+    closePromoDialog();
+    selectedSq = null;
+    commitHumanMove(move);
+  });
+
+  modeBtns.forEach((b) => b.addEventListener("click", () => {
+    const next = b.dataset.mode === "pvp" ? "pvp" : "ai";
+    if (next === mode) return;
+    mode = next;
+    savePrefs();
+    startNewGame();
+  }));
+
+  diffBtns.forEach((b) => b.addEventListener("click", () => {
+    if (b.disabled) return;
+    difficulty = b.dataset.difficulty;
+    savePrefs();
+    renderControls();
+  }));
+
+  colorBtns.forEach((b) => b.addEventListener("click", () => {
+    if (b.disabled) return;
+    humanColor = b.dataset.color === "w" ? "w" : "b";
+    savePrefs();
+    startNewGame();
+  }));
+
+  clockBtns.forEach((b) => b.addEventListener("click", () => {
+    if (b.disabled) return;
+    timeControl = ClockMod.normalizeTimeControl(b.dataset.clock);
+    savePrefs();
+    if (matchClock) matchClock.setPreset(timeControl);
+    renderControls();
+    renderClocks();
+  }));
+
+  undoBtn.addEventListener("click", handleUndo);
+  flipBtn.addEventListener("click", () => {
+    flipped = !flipped;
+    renderBoard();
+    renderClocks();
+  });
+  newGameBtn.addEventListener("click", startNewGame);
+
+  soundToggleBtn.addEventListener("click", () => {
+    soundEnabled = !soundEnabled;
+    if (Storage) Storage.setSoundEnabled(soundEnabled);
+    syncSoundIcon();
+  });
+
+  if (HistoryUI) {
+    HistoryUI.bindSoundSync((val) => {
+      soundEnabled = val;
+      syncSoundIcon();
+    });
+  }
+
+  copySfenBtn.addEventListener("click", () => {
+    if (!HistoryUI) return;
+    HistoryUI.copyTextWithFeedback(copySfenBtn, () => Engine.gameToSfen(game), "SFEN");
+  });
+
+  copyUsiBtn.addEventListener("click", () => {
+    if (!HistoryUI || !Replay) return;
+    const entry = {
+      game: GAME_ID,
+      mode,
+      difficulty,
+      humanSide: mode === "ai" ? humanColor : null,
+      winnerSide: game.winner,
+      endReason: game.isOver ? (game.endReason || "checkmate") : "playing",
+      moves: game.history.slice(),
+      endedAt: Date.now(),
+    };
+    HistoryUI.copyTextWithFeedback(copyUsiBtn, () => Replay.formatShogiUsi(entry), "USI");
+  });
+
+  statsBtn.addEventListener("click", () => {
+    if (!HistoryUI) return;
+    HistoryUI.openGameModal(GAME_ID, {
+      initialTab: "stats",
+      onUpdate: renderRatings,
+      onReplayOnBoard: startBoardReplay,
+    });
+  });
+
+  syncSoundIcon();
+  const params = new URLSearchParams(window.location.search);
+  const replayId = params.get("replay");
+  if (replayId && Storage) {
+    const entry = Storage.getHistory(GAME_ID).find((e) => e.id === replayId);
+    if (entry) startBoardReplay(entry);
+  } else if (Storage) {
+    const active = Storage.getActiveGame(GAME_ID);
+    if (active && active.hasProgress && !active.isFinished && active.game) {
+      mode = active.mode === "pvp" ? "pvp" : "ai";
+      difficulty = Storage.normalizeDifficulty(active.difficulty, difficulty);
+      humanColor = active.humanColor === "w" ? "w" : "b";
+      timeControl = ClockMod ? ClockMod.normalizeTimeControl(active.timeControl || "off") : "off";
+      flipped = typeof active.flipped === "boolean" ? active.flipped : (mode === "ai" && humanColor === "w");
+      startedAt = Number.isFinite(active.startedAt) ? active.startedAt : Date.now();
+      game = Engine.restoreGame(active.game);
+      legalMovesCache = Engine.getLegalMoves(game);
+      if (matchClock && active.clock) matchClock.restore(active.clock);
+    }
+  }
+
+  if (!activeReplay) {
+    renderAll();
+    if (matchClock && matchClock.isEnabled() && game.history.length > 0 && !game.isOver) {
+      matchClock.resumeTurn(game.turn);
+    }
+    maybeScheduleAi();
+  }
+})();

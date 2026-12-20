@@ -1,4 +1,4 @@
-const CACHE_NAME = 'vaibhav-games-v16';
+const CACHE_NAME = 'vaibhav-games-v17';
 const ENGINE_CACHE_NAME = 'vaibhav-games-engines-v1';
 
 const PRECACHE_URLS = [
@@ -42,7 +42,27 @@ const PRECACHE_URLS = [
   'tic-tac-toe/',
   'tic-tac-toe/index.html',
   'tic-tac-toe/script.js',
-  'tic-tac-toe/styles.css'
+  'tic-tac-toe/styles.css',
+  'othello/',
+  'othello/index.html',
+  'othello/engine.js',
+  'othello/script.js',
+  'othello/styles.css',
+  'connect-four/',
+  'connect-four/index.html',
+  'connect-four/engine.js',
+  'connect-four/script.js',
+  'connect-four/styles.css',
+  'shogi/',
+  'shogi/index.html',
+  'shogi/engine.js',
+  'shogi/script.js',
+  'shogi/styles.css',
+  'go/',
+  'go/index.html',
+  'go/engine.js',
+  'go/script.js',
+  'go/styles.css'
 ];
 
 const ENGINE_URLS = [

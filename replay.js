@@ -518,6 +518,238 @@
     };
   }
 
+  function buildOthelloTimeline(entry) {
+    const Engine = root.OthelloEngine;
+    if (!Engine) {
+      return { ok: false, game: "othello", frames: [], error: "Othello engine is not loaded." };
+    }
+    const moves = Array.isArray(entry.moves) ? entry.moves : [];
+    const game = Engine.createGame();
+    const frames = [
+      {
+        index: 0,
+        board: game.board.slice(),
+        fullBoard: game.board.slice(),
+        captured: null,
+        highlightSquares: [],
+        moveText: "Start position",
+        turn: game.turn,
+        inCheck: false,
+        winLine: [],
+      },
+    ];
+
+    for (let i = 0; i < moves.length; i += 1) {
+      const raw = String(moves[i] || "").trim();
+      const lower = raw.toLowerCase();
+      if (lower === "pass" || lower === "--") {
+        Engine.passTurn(game, true);
+        frames.push({
+          index: i + 1,
+          board: game.board.slice(),
+          fullBoard: game.board.slice(),
+          captured: null,
+          highlightSquares: [],
+          moveText: "pass",
+          turn: game.turn,
+          inCheck: false,
+          winLine: [],
+        });
+        continue;
+      }
+      const sq = Engine.parseSquare(lower);
+      if (sq === null) {
+        return { ok: false, game: "othello", frames, error: `Could not parse move ${i + 1}: ${raw}` };
+      }
+      const legal = Engine.getLegalMoves(game);
+      const move = legal.find((m) => m.sq === sq);
+      if (!move) {
+        return { ok: false, game: "othello", frames, error: `Illegal move ${i + 1}: ${raw}` };
+      }
+      Engine.makeMove(game, move, true);
+      frames.push({
+        index: i + 1,
+        board: game.board.slice(),
+        fullBoard: game.board.slice(),
+        captured: null,
+        highlightSquares: [move.sq],
+        moveText: raw,
+        turn: game.turn,
+        inCheck: false,
+        winLine: [],
+      });
+    }
+
+    return { ok: true, game: "othello", frames };
+  }
+
+  function buildConnectFourTimeline(entry) {
+    const Engine = root.ConnectFourEngine;
+    if (!Engine) {
+      return { ok: false, game: "connect-four", frames: [], error: "Connect Four engine is not loaded." };
+    }
+    const moves = Array.isArray(entry.moves) ? entry.moves : [];
+    const game = Engine.createGame();
+    const frames = [
+      {
+        index: 0,
+        board: game.board.slice(),
+        fullBoard: game.board.slice(),
+        captured: null,
+        highlightSquares: [],
+        moveText: "Start position",
+        turn: game.turn,
+        inCheck: false,
+        winLine: [],
+      },
+    ];
+
+    for (let i = 0; i < moves.length; i += 1) {
+      const raw = String(moves[i] || "").trim();
+      const match = raw.match(/([1-7])/);
+      if (!match) {
+        return { ok: false, game: "connect-four", frames, error: `Could not parse move ${i + 1}: ${raw}` };
+      }
+      const col = Number(match[1]) - 1;
+      const rec = Engine.makeMove(game, col, true);
+      if (!rec) {
+        return { ok: false, game: "connect-four", frames, error: `Illegal column ${i + 1}: ${raw}` };
+      }
+      const hi = game.winLine && game.winLine.length > 0 ? game.winLine.slice() : [rec.sq];
+      frames.push({
+        index: i + 1,
+        board: game.board.slice(),
+        fullBoard: game.board.slice(),
+        captured: null,
+        highlightSquares: hi,
+        moveText: raw,
+        turn: game.turn,
+        inCheck: false,
+        winLine: game.winLine ? game.winLine.slice() : [],
+      });
+    }
+
+    return { ok: true, game: "connect-four", frames };
+  }
+
+  function snapshotShogiBoard(board) {
+    return board.map((p) => {
+      if (!p) return null;
+      const base = p.promoted ? `+${p.type}` : p.type;
+      return p.color === "b" ? base : base.toLowerCase();
+    });
+  }
+
+  function buildShogiTimeline(entry) {
+    const Engine = root.ShogiEngine;
+    if (!Engine) {
+      return { ok: false, game: "shogi", frames: [], error: "Shogi engine is not loaded." };
+    }
+    const moves = Array.isArray(entry.moves) ? entry.moves : [];
+    const game = Engine.createGame();
+    const frames = [
+      {
+        index: 0,
+        board: snapshotShogiBoard(game.board),
+        fullBoard: Engine.cloneGame(game),
+        captured: { b: game.hands.b.slice(), w: game.hands.w.slice() },
+        highlightSquares: [],
+        moveText: "Start position",
+        turn: game.turn,
+        inCheck: false,
+        winLine: [],
+        sfen: Engine.gameToSfen(game),
+      },
+    ];
+
+    for (let i = 0; i < moves.length; i += 1) {
+      const usi = String(moves[i] || "").trim();
+      const move = Engine.parseUsiMove(game, usi);
+      if (!move) {
+        return { ok: false, game: "shogi", frames, error: `Could not replay move ${i + 1}: ${usi}` };
+      }
+      Engine.makeMove(game, move, true);
+      frames.push({
+        index: i + 1,
+        board: snapshotShogiBoard(game.board),
+        fullBoard: Engine.cloneGame(game),
+        captured: { b: game.hands.b.slice(), w: game.hands.w.slice() },
+        highlightSquares: move.kind === "drop" ? [move.to] : [move.from, move.to],
+        moveText: usi,
+        turn: game.turn,
+        inCheck: Boolean(game.inCheck),
+        winLine: [],
+        sfen: Engine.gameToSfen(game),
+      });
+    }
+
+    return { ok: true, game: "shogi", frames };
+  }
+
+  function buildGoTimeline(entry) {
+    const Engine = root.GoEngine;
+    if (!Engine) {
+      return { ok: false, game: "go", frames: [], error: "Go engine is not loaded." };
+    }
+    const size = entry.variant === "13x13" ? 13 : 9;
+    const moves = Array.isArray(entry.moves) ? entry.moves : [];
+    const game = Engine.createGame(size);
+    const frames = [
+      {
+        index: 0,
+        board: { size, cells: game.board.slice() },
+        fullBoard: Engine.cloneGame(game),
+        captured: { b: game.captures.b, w: game.captures.w },
+        highlightSquares: [],
+        moveText: "Start position",
+        turn: game.turn,
+        inCheck: false,
+        winLine: [],
+      },
+    ];
+
+    for (let i = 0; i < moves.length; i += 1) {
+      const raw = String(moves[i] || "").trim();
+      const lower = raw.toLowerCase();
+      if (lower === "pass" || lower === "--") {
+        Engine.passTurn(game, true);
+        frames.push({
+          index: i + 1,
+          board: { size, cells: game.board.slice() },
+          fullBoard: Engine.cloneGame(game),
+          captured: { b: game.captures.b, w: game.captures.w },
+          highlightSquares: [],
+          moveText: "pass",
+          turn: game.turn,
+          inCheck: false,
+          winLine: [],
+        });
+        continue;
+      }
+      const sq = Engine.parseCoord(raw, size);
+      if (sq === null) {
+        return { ok: false, game: "go", frames, error: `Could not parse move ${i + 1}: ${raw}` };
+      }
+      const rec = Engine.makeMove(game, sq, true);
+      if (!rec) {
+        return { ok: false, game: "go", frames, error: `Illegal move ${i + 1}: ${raw}` };
+      }
+      frames.push({
+        index: i + 1,
+        board: { size, cells: game.board.slice() },
+        fullBoard: Engine.cloneGame(game),
+        captured: { b: game.captures.b, w: game.captures.w },
+        highlightSquares: [sq],
+        moveText: raw,
+        turn: game.turn,
+        inCheck: false,
+        winLine: [],
+      });
+    }
+
+    return { ok: true, game: "go", frames };
+  }
+
   function buildReplayTimeline(entry) {
     if (!entry || !entry.game) {
       return { ok: false, game: null, frames: [], error: "Invalid saved game entry." };
@@ -550,6 +782,10 @@
     if (entry.game === "chess") return buildChessTimeline(entry);
     if (entry.game === "draughts") return buildDraughtsTimeline(entry);
     if (entry.game === "arimaa") return buildArimaaTimeline(entry);
+    if (entry.game === "othello") return buildOthelloTimeline(entry);
+    if (entry.game === "connect-four") return buildConnectFourTimeline(entry);
+    if (entry.game === "shogi") return buildShogiTimeline(entry);
+    if (entry.game === "go") return buildGoTimeline(entry);
 
     return { ok: false, game: entry.game, frames: [], error: `Unsupported game: ${entry.game}` };
   }
@@ -918,6 +1154,100 @@
     return `${headers.join("\n")}\n\n${bodyLines.join("\n")}`;
   }
 
+  function formatOthelloTranscript(entry) {
+    const e = entry || {};
+    const moves = Array.isArray(e.moves) ? e.moves : [];
+    const players = resolvePlayerNames(e, "b", "w", "Othello Alpha-Beta");
+    const result = resolveResultToken(e, "b", "w");
+    const headers = [
+      `[Event "Vaibhav Games Othello"]`,
+      `[Site "https://vaibhavgames.github.io/othello/"]`,
+      `[Date "${formatTagDate(e.endedAt || e.startedAt)}"]`,
+      `[Black "${players.first}"]`,
+      `[White "${players.second}"]`,
+      `[Result "${result}"]`,
+    ];
+    if (e.endReason === "timeout") headers.push(`[Termination "time forfeit"]`);
+    const movetext = formatNumberedMoves(moves);
+    const body = movetext ? `${movetext} ${result}` : result;
+    return `${headers.join("\n")}\n\n${body}`;
+  }
+
+  function formatConnectFourNotation(entry) {
+    const e = entry || {};
+    const moves = Array.isArray(e.moves) ? e.moves : [];
+    const players = resolvePlayerNames(e, "r", "y", "Bitboard Solver");
+    const result = resolveResultToken(e, "r", "y");
+    const headers = [
+      `[Event "Vaibhav Games Connect Four"]`,
+      `[Site "https://vaibhavgames.github.io/connect-four/"]`,
+      `[Date "${formatTagDate(e.endedAt || e.startedAt)}"]`,
+      `[Red "${players.first}"]`,
+      `[Yellow "${players.second}"]`,
+      `[Result "${result}"]`,
+    ];
+    const movetext = formatNumberedMoves(moves);
+    const body = movetext ? `${movetext} ${result}` : result;
+    return `${headers.join("\n")}\n\n${body}`;
+  }
+
+  function formatShogiUsi(entry) {
+    const e = entry || {};
+    const moves = Array.isArray(e.moves) ? e.moves : [];
+    const players = resolvePlayerNames(e, "b", "w", "Shogi Engine");
+    const result = resolveResultToken(e, "b", "w");
+    const headers = [
+      `[Event "Vaibhav Games Shogi"]`,
+      `[Site "https://vaibhavgames.github.io/shogi/"]`,
+      `[Date "${formatTagDate(e.endedAt || e.startedAt)}"]`,
+      `[Sente "${players.first}"]`,
+      `[Gote "${players.second}"]`,
+      `[Result "${result}"]`,
+    ];
+    if (e.endReason === "timeout") headers.push(`[Termination "time forfeit"]`);
+    const movetext = formatNumberedMoves(moves);
+    const body = movetext ? `${movetext} ${result}` : result;
+    return `${headers.join("\n")}\n\n${body}`;
+  }
+
+  function formatGoSgf(entry) {
+    const e = entry || {};
+    const size = e.variant === "13x13" ? 13 : 9;
+    const moves = Array.isArray(e.moves) ? e.moves : [];
+    const players = resolvePlayerNames(e, "b", "w", "Go MCTS");
+    let re = "Void";
+    if (e.winnerSide === "b") re = "B+";
+    else if (e.winnerSide === "w") re = "W+";
+    else if (e.winnerSide === null && e.endReason !== "playing") re = "Draw";
+    if (e.endReason === "resignation" && (e.winnerSide === "b" || e.winnerSide === "w")) {
+      re = `${e.winnerSide.toUpperCase()}+R`;
+    } else if (e.endReason === "timeout" && (e.winnerSide === "b" || e.winnerSide === "w")) {
+      re = `${e.winnerSide.toUpperCase()}+T`;
+    }
+    const cols = "ABCDEFGHJKLMNOPQRST";
+    const sgfAlpha = "abcdefghijklmnopqrs";
+    const dateStr = formatTagDate(e.endedAt || e.startedAt).replace(/\./g, "-");
+    const nodes = [];
+    for (let i = 0; i < moves.length; i += 1) {
+      const color = i % 2 === 0 ? "B" : "W";
+      const raw = String(moves[i] || "").trim();
+      if (raw.toLowerCase() === "pass" || raw === "--") {
+        nodes.push(`;${color}[]`);
+        continue;
+      }
+      const m = raw.toUpperCase().match(/^([A-T])(\d{1,2})$/);
+      if (m) {
+        const colIdx = cols.indexOf(m[1]);
+        const rowNum = Number(m[2]);
+        const rowIdx = size - rowNum;
+        if (colIdx >= 0 && colIdx < size && rowIdx >= 0 && rowIdx < size) {
+          nodes.push(`;${color}[${sgfAlpha[colIdx]}${sgfAlpha[rowIdx]}]`);
+        }
+      }
+    }
+    return `(;GM[1]FF[4]SZ[${size}]KM[6.5]DT[${dateStr}]PB[${players.first}]PW[${players.second}]RE[${re}]${nodes.join("")})`;
+  }
+
   const api = {
     buildReplayTimeline,
     createReplayPlayer,
@@ -926,6 +1256,10 @@
     formatChessPgn,
     formatDraughtsPdn,
     formatArimaaNotation,
+    formatOthelloTranscript,
+    formatConnectFourNotation,
+    formatShogiUsi,
+    formatGoSgf,
   };
 
   if (typeof module !== "undefined" && module.exports) {

@@ -1,0 +1,224 @@
+.go-board {
+  width: min(100%, 540px);
+  aspect-ratio: 1 / 1;
+  margin: 0 auto;
+  display: grid;
+  background: linear-gradient(135deg, #e0b965 0%, #cfa149 100%);
+  border: 3px solid #7d5c24;
+  border-radius: 3px;
+  padding: 12px;
+  box-shadow: var(--shadow-board);
+}
+
+.go-board.size-9 {
+  grid-template-columns: repeat(9, 1fr);
+  grid-template-rows: repeat(9, 1fr);
+}
+
+.go-board.size-13 {
+  grid-template-columns: repeat(13, 1fr);
+  grid-template-rows: repeat(13, 1fr);
+}
+
+.go-pt {
+  appearance: none;
+  border: none;
+  background: transparent;
+  padding: 0;
+  margin: 0;
+  position: relative;
+  display: grid;
+  place-items: center;
+  cursor: default;
+}
+
+.go-pt.clickable {
+  cursor: pointer;
+}
+
+.go-pt::before,
+.go-pt::after {
+  content: "";
+  position: absolute;
+  background: rgba(32, 22, 7, 0.72);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.go-pt::before {
+  top: 50%;
+  left: 0;
+  right: 0;
+  height: 1.5px;
+  transform: translateY(-50%);
+}
+
+.go-pt::after {
+  left: 50%;
+  top: 0;
+  bottom: 0;
+  width: 1.5px;
+  transform: translateX(-50%);
+}
+
+.go-pt.edge-left::before {
+  left: 50%;
+}
+
+.go-pt.edge-right::before {
+  right: 50%;
+}
+
+.go-pt.edge-top::after {
+  top: 50%;
+}
+
+.go-pt.edge-bottom::after {
+  bottom: 50%;
+}
+
+.go-hoshi {
+  position: absolute;
+  width: 18%;
+  height: 18%;
+  min-width: 4px;
+  min-height: 4px;
+  border-radius: 50%;
+  background: #2b1d09;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.go-stone {
+  position: relative;
+  z-index: 2;
+  width: 90%;
+  height: 90%;
+  border-radius: 50%;
+  pointer-events: none;
+  box-shadow: 1px 2px 4px rgba(0, 0, 0, 0.48);
+}
+
+.go-stone.b {
+  background: radial-gradient(circle at 32% 28%, #5b5b5b 0%, #1a1a1a 55%, #060606 100%);
+  border: 1px solid #000000;
+}
+
+.go-stone.w {
+  background: radial-gradient(circle at 32% 28%, #ffffff 0%, #f0eee9 62%, #c9c4bb 100%);
+  border: 1px solid #8f8a81;
+}
+
+.go-stone.dead {
+  opacity: 0.36;
+  filter: grayscale(0.4);
+}
+
+.go-last-dot {
+  position: absolute;
+  z-index: 3;
+  width: 34%;
+  height: 34%;
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.go-pt.has-b .go-last-dot {
+  border: 2px solid #ffffff;
+}
+
+.go-pt.has-w .go-last-dot {
+  border: 2px solid #161512;
+}
+
+.go-terr-mark {
+  position: relative;
+  z-index: 2;
+  width: 34%;
+  height: 34%;
+  border-radius: 1px;
+  pointer-events: none;
+}
+
+.go-terr-mark.b {
+  background: #141414;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+}
+
+.go-terr-mark.w {
+  background: #f5f5f5;
+  border: 1px solid rgba(0, 0, 0, 0.45);
+}
+
+.go-pt.clickable:hover:not(.has-b):not(.has-w)::after {
+  box-shadow: none;
+}
+
+.go-ghost {
+  position: absolute;
+  z-index: 2;
+  width: 82%;
+  height: 82%;
+  border-radius: 50%;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 90ms ease;
+}
+
+.go-pt.clickable:hover .go-ghost {
+  opacity: 0.42;
+}
+
+.go-ghost.b {
+  background: #141414;
+}
+
+.go-ghost.w {
+  background: #f5f5f5;
+  border: 1px solid #777;
+}
+
+.go-pt:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+  z-index: 5;
+}
+
+.cap-badge {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  background: var(--surface-deep);
+  border: 1px solid var(--border);
+  padding: 2px 6px;
+  border-radius: 3px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.go-scoring-panel {
+  background: var(--surface-deep);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.go-scoring-panel.hidden {
+  display: none;
+}
+
+.go-score-row {
+  font-size: 0.82rem;
+  color: var(--text-strong);
+  font-weight: 600;
+  text-align: center;
+}
+
+.go-scoring-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}

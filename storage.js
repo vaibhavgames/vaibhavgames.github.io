@@ -13,7 +13,11 @@
   const GAME_META = {
     arimaa: { id: "arimaa", name: "Arimaa", icon: "🐘", path: "arimaa/" },
     chess: { id: "chess", name: "Chess", icon: "♞", path: "chess/" },
+    "connect-four": { id: "connect-four", name: "Connect Four", icon: "🔴", path: "connect-four/" },
     draughts: { id: "draughts", name: "Draughts", icon: "⛀", path: "draughts/" },
+    go: { id: "go", name: "Go", icon: "⚫", path: "go/" },
+    othello: { id: "othello", name: "Othello", icon: "⚪", path: "othello/" },
+    shogi: { id: "shogi", name: "Shogi", icon: "将", path: "shogi/" },
     "tic-tac-toe": { id: "tic-tac-toe", name: "Tic-Tac-Toe", icon: "✕◯", path: "tic-tac-toe/" },
   };
 
@@ -32,7 +36,11 @@
   const DEFAULT_PREFERENCES = {
     arimaa: { mode: "ai", difficulty: "4", humanColor: "g", soundEnabled: true },
     chess: { mode: "ai", difficulty: "4", humanColor: "w", timeControl: "off", soundEnabled: true },
+    "connect-four": { mode: "ai", difficulty: "4", humanColor: "r", timeControl: "off", soundEnabled: true },
     draughts: { variant: "international", mode: "ai", difficulty: "4", humanColor: "w", timeControl: "off", soundEnabled: true },
+    go: { variant: "9x9", mode: "ai", difficulty: "4", humanColor: "b", timeControl: "off", soundEnabled: true },
+    othello: { mode: "ai", difficulty: "4", humanColor: "b", timeControl: "off", soundEnabled: true },
+    shogi: { mode: "ai", difficulty: "4", humanColor: "b", timeControl: "off", soundEnabled: true },
     "tic-tac-toe": { mode: "ai", difficulty: "4", humanSymbol: "X", soundEnabled: true },
   };
 
@@ -111,6 +119,13 @@
     if (gameId === "draughts") {
       base.byVariant = {
         international: createEmptyVariantBucket(),
+      };
+    }
+
+    if (gameId === "go") {
+      base.byVariant = {
+        "9x9": createEmptyVariantBucket(),
+        "13x13": createEmptyVariantBucket(),
       };
     }
 

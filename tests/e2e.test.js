@@ -552,7 +552,7 @@ test("Browser E2E: Hub lazy-loading, global sound sync, WASM AIs, clocks, Arimaa
     await browser.goto(`${srv.baseUrl}/`);
     const swInfo = await browser.evaluate(`(async () => {
       const reg = await navigator.serviceWorker.ready;
-      const cache = await caches.open("vaibhav-games-v16");
+      const cache = await caches.open("vaibhav-games-v17");
       const chessEngineResp = await cache.match(new URL("chess/engine.js", location.href).href);
       const chessEngineText = chessEngineResp ? await chessEngineResp.text() : "";
       const glickoResp = await cache.match(new URL("glicko2.js", location.href).href);
@@ -562,7 +562,7 @@ test("Browser E2E: Hub lazy-loading, global sound sync, WASM AIs, clocks, Arimaa
         hasGlicko: Boolean(glickoResp),
       };
     })()`);
-    assert.equal(swInfo.hasActive, true, "Service Worker vaibhav-games-v16 should activate cleanly");
+    assert.equal(swInfo.hasActive, true, "Service Worker vaibhav-games-v17 should activate cleanly");
     assert.equal(swInfo.hasPieceNames, true, "Precached chess/engine.js should match current deploy");
     assert.equal(swInfo.hasGlicko, true, "Precached glicko2.js should be present in SW cache");
 
@@ -582,6 +582,33 @@ test("Browser E2E: Hub lazy-loading, global sound sync, WASM AIs, clocks, Arimaa
       0,
       "Cached Stockfish WASM should be served cache-first without re-fetching from server"
     );
+
+    // 7. Smoke-test the 4 new games (Othello, Connect Four, Shogi, Go).
+    await browser.goto(`${srv.baseUrl}/othello/`);
+    assert.equal(await browser.evaluate('document.querySelectorAll("#board .othello-sq").length'), 64);
+    await browser.evaluate('document.querySelector("#board .othello-sq.legal").click()');
+    await browser.waitFor('document.getElementById("move-count").textContent === "2 moves"', 10000, "Othello AI reply");
+
+    await browser.goto(`${srv.baseUrl}/connect-four/`);
+    assert.equal(await browser.evaluate('document.querySelectorAll("#board .c4-slot").length'), 42);
+    await browser.evaluate('document.querySelector(\'#col-headers [data-col="3"]\').click()');
+    await browser.waitFor('document.getElementById("move-count").textContent === "2 moves"', 10000, "Connect Four AI reply");
+
+    await browser.goto(`${srv.baseUrl}/shogi/`);
+    assert.equal(await browser.evaluate('document.querySelectorAll("#board .shogi-sq").length'), 81);
+    await browser.evaluate(`(() => {
+      const sqs = document.querySelectorAll("#board .shogi-sq");
+      const pawn = Array.from(sqs).find((el) => (el.getAttribute("aria-label") || "").startsWith("7g,"));
+      pawn.click();
+      const dest = document.querySelector("#board .shogi-sq.legal-dest");
+      dest.click();
+    })()`);
+    await browser.waitFor('document.getElementById("move-count").textContent === "2 moves"', 10000, "Shogi AI reply");
+
+    await browser.goto(`${srv.baseUrl}/go/`);
+    assert.equal(await browser.evaluate('document.querySelectorAll("#board .go-pt").length'), 81);
+    await browser.evaluate('document.querySelector(\'[aria-label^="E5,"]\').click()');
+    await browser.waitFor('document.getElementById("move-count").textContent === "2 moves"', 10000, "Go AI reply");
 
     assert.deepEqual(browser.getErrors(), [], `Expected zero browser errors, got: ${browser.getErrors().join("; ")}`);
   } catch (err) {

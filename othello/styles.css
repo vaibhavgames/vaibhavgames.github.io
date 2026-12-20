@@ -1,0 +1,151 @@
+.othello-board-wrap {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  grid-template-rows: 18px minmax(0, 1fr);
+  gap: 4px;
+  width: min(100%, 540px);
+  margin: 0 auto;
+}
+
+.othello-coords-top {
+  grid-column: 2;
+  grid-row: 1;
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  text-align: center;
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  text-transform: uppercase;
+}
+
+.othello-coords-left {
+  grid-column: 1;
+  grid-row: 2;
+  display: grid;
+  grid-template-rows: repeat(8, 1fr);
+  align-items: center;
+  justify-items: center;
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+.othello-board {
+  grid-column: 2;
+  grid-row: 2;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  grid-template-rows: repeat(8, 1fr);
+  background: #144d2e;
+  border: 2px solid #0d361f;
+  border-radius: 3px;
+  gap: 1.5px;
+  padding: 2px;
+  box-shadow: var(--shadow-board);
+}
+
+.othello-sq {
+  appearance: none;
+  border: none;
+  padding: 0;
+  margin: 0;
+  background: #237446;
+  position: relative;
+  display: grid;
+  place-items: center;
+  cursor: default;
+  transition: background var(--transition);
+}
+
+.othello-sq.legal {
+  cursor: pointer;
+}
+
+.othello-sq.legal:hover {
+  background: #2b8a55;
+}
+
+.othello-sq.last-move {
+  background: #318f54;
+  box-shadow: inset 0 0 0 2px rgba(246, 232, 92, 0.8);
+}
+
+.othello-sq.flipped {
+  box-shadow: inset 0 0 0 2px rgba(155, 199, 0, 0.55);
+}
+
+.othello-sq:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+  z-index: 2;
+}
+
+.othello-dot {
+  width: 34%;
+  height: 34%;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.25);
+  border: 1.5px solid rgba(255, 255, 255, 0.45);
+  display: grid;
+  place-items: center;
+  font-size: 0.62rem;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.9);
+  pointer-events: none;
+}
+
+.othello-sq.legal:hover .othello-dot {
+  width: 48%;
+  height: 48%;
+  background: rgba(255, 255, 255, 0.35);
+}
+
+.othello-disc {
+  width: 82%;
+  height: 82%;
+  border-radius: 50%;
+  pointer-events: none;
+  box-shadow: 0 3px 6px rgba(0, 0, 0, 0.45);
+  transition: transform 180ms ease;
+}
+
+.othello-disc.b {
+  background: radial-gradient(circle at 35% 30%, #525252 0%, #1c1c1c 58%, #0a0a0a 100%);
+  border: 1px solid #050505;
+}
+
+.othello-disc.w {
+  background: radial-gradient(circle at 35% 30%, #ffffff 0%, #eceae6 60%, #bfbbb3 100%);
+  border: 1px solid #9c9890;
+}
+
+.othello-disc.flip-in {
+  animation: othelloFlip 220ms ease;
+}
+
+@keyframes othelloFlip {
+  0% { transform: scaleX(0.2); }
+  100% { transform: scaleX(1); }
+}
+
+.disc-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  padding: 2px 7px;
+  border-radius: 3px;
+  background: var(--surface-deep);
+  border: 1px solid var(--border);
+  color: var(--text-strong);
+  font-size: 0.86rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.action-wide {
+  grid-column: 1 / -1;
+}

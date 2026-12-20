@@ -9,7 +9,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="vaibhavgames">
   <title>vaibhavgames • Offline Chess &amp; Strategy Games</title>
-  <meta name="description" content="Free offline-first Lichess-style strategy arcade: play Chess (Stockfish 19), Arimaa (bot_sharp), 10x10 Draughts (Scan 3.1), and Tic-Tac-Toe locally in your browser.">
+  <meta name="description" content="Free offline-first Lichess-style strategy arcade: play Chess (Stockfish 19), Arimaa (bot_sharp), 10x10 Draughts (Scan 3.1), Tic-Tac-Toe, Othello, Connect Four, Shogi, and Go locally in your browser.">
   <link rel="canonical" href="https://vaibhavgames.github.io/">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Vaibhav Games">
@@ -474,6 +474,10 @@
         <a class="nav-link" href="arimaa/">Arimaa</a>
         <a class="nav-link" href="draughts/">Draughts</a>
         <a class="nav-link" href="tic-tac-toe/">Tic-Tac-Toe</a>
+        <a class="nav-link" href="othello/">Othello</a>
+        <a class="nav-link" href="connect-four/">Connect 4</a>
+        <a class="nav-link" href="shogi/">Shogi</a>
+        <a class="nav-link" href="go/">Go</a>
       </div>
     </div>
   </nav>
@@ -497,6 +501,10 @@
               <li class="engine-item"><strong>bot_sharp</strong><span>Arimaa • Lvl 1–8</span></li>
               <li class="engine-item"><strong>Scan 3.1</strong><span>Draughts • Lvl 1–8</span></li>
               <li class="engine-item"><strong>Minimax</strong><span>Tic-Tac-Toe</span></li>
+              <li class="engine-item"><strong>Alpha-Beta</strong><span>Othello • Endgame</span></li>
+              <li class="engine-item"><strong>Bitboard</strong><span>Connect 4 • Solver</span></li>
+              <li class="engine-item"><strong>Alpha-Beta</strong><span>Shogi • Drops</span></li>
+              <li class="engine-item"><strong>MCTS</strong><span>Go • 9×9 &amp; 13×13</span></li>
             </ul>
           </section>
         </aside>
@@ -634,6 +642,104 @@
               </div>
               <a class="btn btn-secondary" id="card-cta-tic-tac-toe" href="tic-tac-toe/">Play Tic-Tac-Toe</a>
             </article>
+
+            <article class="game-card">
+              <div class="game-card-top">
+                <div class="game-card-id">
+                  <div class="game-icon" aria-hidden="true">
+                    <svg viewBox="0 0 32 32" fill="none">
+                      <rect x="2" y="2" width="28" height="28" rx="4" fill="#237446" stroke="#144d2e" stroke-width="1.6"/>
+                      <circle cx="11.5" cy="11.5" r="4.5" fill="#181818" stroke="#050505" stroke-width="1"/>
+                      <circle cx="20.5" cy="11.5" r="4.5" fill="#f5f3f0" stroke="#999" stroke-width="1"/>
+                      <circle cx="11.5" cy="20.5" r="4.5" fill="#f5f3f0" stroke="#999" stroke-width="1"/>
+                      <circle cx="20.5" cy="20.5" r="4.5" fill="#181818" stroke="#050505" stroke-width="1"/>
+                    </svg>
+                  </div>
+                  <h2>Othello</h2>
+                </div>
+                <div class="card-saved-meta hidden" id="card-stats-othello"></div>
+              </div>
+              <p>Classic 8×8 Reversi with Alpha-Beta AI (Levels 1–8), exact endgame solver, clocks, and transcript replay.</p>
+              <div class="game-tags">
+                <span class="tag">8×8</span>
+                <span class="tag">Endgame Solver</span>
+                <span class="tag">Clocks</span>
+              </div>
+              <a class="btn btn-secondary" id="card-cta-othello" href="othello/">Play Othello</a>
+            </article>
+
+            <article class="game-card">
+              <div class="game-card-top">
+                <div class="game-card-id">
+                  <div class="game-icon" aria-hidden="true">
+                    <svg viewBox="0 0 32 32" fill="none">
+                      <rect x="2" y="4" width="28" height="24" rx="4" fill="#1e4ea1" stroke="#12336e" stroke-width="1.6"/>
+                      <circle cx="9.5" cy="12" r="3.4" fill="#e13d3d"/>
+                      <circle cx="16" cy="12" r="3.4" fill="#f2c938"/>
+                      <circle cx="22.5" cy="12" r="3.4" fill="#12213d"/>
+                      <circle cx="9.5" cy="20.5" r="3.4" fill="#f2c938"/>
+                      <circle cx="16" cy="20.5" r="3.4" fill="#e13d3d"/>
+                      <circle cx="22.5" cy="20.5" r="3.4" fill="#e13d3d"/>
+                    </svg>
+                  </div>
+                  <h2>Connect Four</h2>
+                </div>
+                <div class="card-saved-meta hidden" id="card-stats-connect-four"></div>
+              </div>
+              <p>7×6 gravity strategy powered by a BigInt bitboard solver (Levels 1–8) with keyboard drops (1–7) and replay.</p>
+              <div class="game-tags">
+                <span class="tag">Bitboard Solver</span>
+                <span class="tag">2 Players</span>
+                <span class="tag">Clocks</span>
+              </div>
+              <a class="btn btn-secondary" id="card-cta-connect-four" href="connect-four/">Play Connect Four</a>
+            </article>
+
+            <article class="game-card">
+              <div class="game-card-top">
+                <div class="game-card-id">
+                  <div class="game-icon" aria-hidden="true">
+                    <svg viewBox="0 0 32 32" fill="none">
+                      <polygon points="16,3 26,9 28,28 4,28 6,9" fill="#efd296" stroke="#8a6431" stroke-width="1.6" stroke-linejoin="round"/>
+                      <text x="16" y="22.5" text-anchor="middle" font-size="13" font-weight="800" fill="#1c160d">王</text>
+                    </svg>
+                  </div>
+                  <h2>Shogi</h2>
+                </div>
+                <div class="card-saved-meta hidden" id="card-stats-shogi"></div>
+              </div>
+              <p>9×9 Japanese Chess with full piece drops, promotions, nifu &amp; uchifuzume rules, SFEN/USI export, and 8-level AI.</p>
+              <div class="game-tags">
+                <span class="tag">Piece Drops</span>
+                <span class="tag">SFEN / USI</span>
+                <span class="tag">Clocks</span>
+              </div>
+              <a class="btn btn-secondary" id="card-cta-shogi" href="shogi/">Play Shogi</a>
+            </article>
+
+            <article class="game-card">
+              <div class="game-card-top">
+                <div class="game-card-id">
+                  <div class="game-icon" aria-hidden="true">
+                    <svg viewBox="0 0 32 32" fill="none">
+                      <rect x="2" y="2" width="28" height="28" rx="3" fill="#d9b25f" stroke="#7d5c24" stroke-width="1.6"/>
+                      <path d="M10 2v28M22 2v28M2 10h28M2 22h28" stroke="#5a3f15" stroke-width="1"/>
+                      <circle cx="10" cy="10" r="4.6" fill="#161616"/>
+                      <circle cx="22" cy="22" r="4.6" fill="#f5f3f0" stroke="#777" stroke-width="1"/>
+                    </svg>
+                  </div>
+                  <h2>Go</h2>
+                </div>
+                <div class="card-saved-meta hidden" id="card-stats-go"></div>
+              </div>
+              <p>9×9 &amp; 13×13 Go (Baduk / Weiqi) with ko rule, area scoring, dead-group toggle, SGF export, and Monte Carlo AI.</p>
+              <div class="game-tags">
+                <span class="tag">9×9 / 13×13</span>
+                <span class="tag">SGF</span>
+                <span class="tag">MCTS AI</span>
+              </div>
+              <a class="btn btn-secondary" id="card-cta-go" href="go/">Play Go</a>
+            </article>
           </div>
         </section>
 
@@ -644,6 +750,10 @@
           <a class="lobby-btn" href="arimaa/">Play Arimaa</a>
           <a class="lobby-btn" href="draughts/">Play Draughts</a>
           <a class="lobby-btn" href="tic-tac-toe/">Tic-Tac-Toe</a>
+          <a class="lobby-btn" href="othello/">Play Othello</a>
+          <a class="lobby-btn" href="connect-four/">Connect Four</a>
+          <a class="lobby-btn" href="shogi/">Play Shogi</a>
+          <a class="lobby-btn" href="go/">Play Go</a>
 
           <div class="lobby-box" style="margin-top: 6px;">
             <h2 class="lobby-box-title">Board Preview</h2>

@@ -6,7 +6,11 @@
   const ENGINE_ASSETS = {
     arimaa: { globalKey: "ArimaaEngine", src: "arimaa/engine.js" },
     chess: { globalKey: "ChessEngine", src: "chess/engine.js" },
+    "connect-four": { globalKey: "ConnectFourEngine", src: "connect-four/engine.js" },
     draughts: { globalKey: "DraughtsEngine", src: "draughts/engine.js" },
+    go: { globalKey: "GoEngine", src: "go/engine.js" },
+    othello: { globalKey: "OthelloEngine", src: "othello/engine.js" },
+    shogi: { globalKey: "ShogiEngine", src: "shogi/engine.js" },
   };
   const scriptLoadPromises = new Map();
 
@@ -221,10 +225,22 @@
     return parts.join(" • ");
   }
 
+  const SHOGI_KANJI = {
+    K: "玉", R: "飛", B: "角", G: "金", S: "銀", N: "桂", L: "香", P: "歩",
+    "+R": "龍", "+B": "馬", "+S": "全", "+N": "圭", "+L": "杏", "+P": "と",
+  };
+
   function formatMovesText(entry) {
     const moves = Array.isArray(entry.moves) ? entry.moves : [];
     if (moves.length === 0) return "No moves recorded.";
-    if (entry.game === "chess" || entry.game === "draughts") {
+    if (
+      entry.game === "chess" ||
+      entry.game === "draughts" ||
+      entry.game === "othello" ||
+      entry.game === "connect-four" ||
+      entry.game === "shogi" ||
+      entry.game === "go"
+    ) {
       const lines = [];
       for (let i = 0; i < moves.length; i += 2) {
         const num = Math.floor(i / 2) + 1;
@@ -310,6 +326,57 @@
       return `<div class="mini-board-wrap"><div class="mini-board mini-grid-8" aria-label="Arimaa board">${cells}</div></div>`;
     }
 
+    if (gameId === "othello" && Array.isArray(fb) && fb.length === 64) {
+      const cells = fb
+        .map((ch, sq) => {
+          const hi = hiSet.has(sq) ? " replay-hi" : "";
+          const inner = ch
+            ? `<span class="mini-disc ${ch === "w" ? "white" : "black"}"></span>`
+            : "";
+          return `<div class="mini-othello-sq${hi}">${inner}</div>`;
+        })
+        .join("");
+      return `<div class="mini-board-wrap"><div class="mini-board mini-othello-board" aria-label="Othello board">${cells}</div></div>`;
+    }
+
+    if (gameId === "connect-four" && Array.isArray(fb) && fb.length === 42) {
+      const cells = fb
+        .map((ch, sq) => {
+          const cls = ch === "r" ? " r" : ch === "y" ? " y" : "";
+          const hi = hiSet.has(sq) ? " replay-hi" : "";
+          return `<div class="mini-c4-slot${cls}${hi}"></div>`;
+        })
+        .join("");
+      return `<div class="mini-board-wrap"><div class="mini-board mini-c4-board" aria-label="Connect Four board">${cells}</div></div>`;
+    }
+
+    if (gameId === "shogi" && Array.isArray(fb) && fb.length === 81) {
+      const cells = fb
+        .map((tok, sq) => {
+          const hi = hiSet.has(sq) ? " replay-hi" : "";
+          if (!tok) return `<div class="mini-shogi-sq${hi}"></div>`;
+          const isGote = tok === tok.toLowerCase();
+          const up = tok.toUpperCase();
+          const isPromo = up.startsWith("+");
+          const glyph = SHOGI_KANJI[up] || up.replace("+", "");
+          return `<div class="mini-shogi-sq${isGote ? " gote" : ""}${isPromo ? " promo" : ""}${hi}">${escapeHtml(glyph)}</div>`;
+        })
+        .join("");
+      return `<div class="mini-board-wrap"><div class="mini-board mini-grid-9" aria-label="Shogi board">${cells}</div></div>`;
+    }
+
+    if (gameId === "go" && fb && Array.isArray(fb.cells)) {
+      const size = fb.size === 13 ? 13 : 9;
+      const cells = fb.cells
+        .map((ch, sq) => {
+          const hi = hiSet.has(sq) ? " replay-hi" : "";
+          const inner = ch ? `<span class="mini-go-stone ${ch === "b" ? "b" : "w"}"></span>` : "";
+          return `<div class="mini-go-sq${hi}">${inner}</div>`;
+        })
+        .join("");
+      return `<div class="mini-board-wrap"><div class="mini-board mini-go-board ${size === 13 ? "mini-grid-13" : "mini-grid-9"}" aria-label="Go board">${cells}</div></div>`;
+    }
+
     return "";
   }
 
@@ -329,7 +396,14 @@
       return `<button type="button" class="replay-move-btn" data-replay-ply="${ply}">${escapeHtml(text)}</button>`;
     };
 
-    if (entry.game === "chess" || entry.game === "draughts") {
+    if (
+      entry.game === "chess" ||
+      entry.game === "draughts" ||
+      entry.game === "othello" ||
+      entry.game === "connect-four" ||
+      entry.game === "shogi" ||
+      entry.game === "go"
+    ) {
       const rows = [];
       for (let i = 0; i < moves.length; i += 2) {
         const num = Math.floor(i / 2) + 1;
@@ -844,7 +918,19 @@
             ? `<button type="button" class="btn btn-secondary btn-sm" id="vh-copy-pdn-btn">Copy PDN</button>`
             : entry.game === "arimaa" && Replay && typeof Replay.formatArimaaNotation === "function"
               ? `<button type="button" class="btn btn-secondary btn-sm" id="vh-copy-arimaa-btn">Copy Log</button>`
-              : "";
+              : entry.game === "othello" && Replay && typeof Replay.formatOthelloTranscript === "function"
+                ? `<button type="button" class="btn btn-secondary btn-sm" id="vh-copy-othello-btn">Copy Log</button>`
+                : entry.game === "connect-four" && Replay && typeof Replay.formatConnectFourNotation === "function"
+                  ? `<button type="button" class="btn btn-secondary btn-sm" id="vh-copy-c4-btn">Copy Log</button>`
+                  : entry.game === "shogi" && Replay && typeof Replay.formatShogiUsi === "function"
+                    ? `<button type="button" class="btn btn-secondary btn-sm" id="vh-copy-shogi-btn">Copy USI</button>${
+                        timeline && timeline.ok && timeline.frames.length > 0
+                          ? `<button type="button" class="btn btn-secondary btn-sm" id="vh-copy-sfen-btn">Copy SFEN</button>`
+                          : ""
+                      }`
+                    : entry.game === "go" && Replay && typeof Replay.formatGoSgf === "function"
+                      ? `<button type="button" class="btn btn-secondary btn-sm" id="vh-copy-sgf-btn">Copy SGF</button>`
+                      : "";
 
       bodyEl.innerHTML = `
         <div class="game-detail-card">
@@ -1011,6 +1097,51 @@
       if (copyArimaaBtn && Replay && typeof Replay.formatArimaaNotation === "function") {
         copyArimaaBtn.addEventListener("click", () => {
           copyTextWithFeedback(copyArimaaBtn, () => Replay.formatArimaaNotation(entry), "Copy Log");
+        });
+      }
+
+      const copyOthelloBtn = document.getElementById("vh-copy-othello-btn");
+      if (copyOthelloBtn && Replay && typeof Replay.formatOthelloTranscript === "function") {
+        copyOthelloBtn.addEventListener("click", () => {
+          copyTextWithFeedback(copyOthelloBtn, () => Replay.formatOthelloTranscript(entry), "Copy Log");
+        });
+      }
+
+      const copyC4Btn = document.getElementById("vh-copy-c4-btn");
+      if (copyC4Btn && Replay && typeof Replay.formatConnectFourNotation === "function") {
+        copyC4Btn.addEventListener("click", () => {
+          copyTextWithFeedback(copyC4Btn, () => Replay.formatConnectFourNotation(entry), "Copy Log");
+        });
+      }
+
+      const copyShogiBtn = document.getElementById("vh-copy-shogi-btn");
+      if (copyShogiBtn && Replay && typeof Replay.formatShogiUsi === "function") {
+        copyShogiBtn.addEventListener("click", () => {
+          copyTextWithFeedback(copyShogiBtn, () => Replay.formatShogiUsi(entry), "Copy USI");
+        });
+      }
+
+      const copySfenBtn = document.getElementById("vh-copy-sfen-btn");
+      if (copySfenBtn && timeline && timeline.ok) {
+        copySfenBtn.addEventListener("click", () => {
+          copyTextWithFeedback(
+            copySfenBtn,
+            () => {
+              const idx = modalState.replayPlayer
+                ? modalState.replayPlayer.getIndex()
+                : timeline.frames.length - 1;
+              const frame = timeline.frames[idx] || timeline.frames[timeline.frames.length - 1];
+              return (frame && frame.sfen) || "";
+            },
+            "Copy SFEN"
+          );
+        });
+      }
+
+      const copySgfBtn = document.getElementById("vh-copy-sgf-btn");
+      if (copySgfBtn && Replay && typeof Replay.formatGoSgf === "function") {
+        copySgfBtn.addEventListener("click", () => {
+          copyTextWithFeedback(copySgfBtn, () => Replay.formatGoSgf(entry), "Copy SGF");
         });
       }
 

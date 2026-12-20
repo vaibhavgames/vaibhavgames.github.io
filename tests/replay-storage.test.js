@@ -8,6 +8,10 @@ const assert = require("node:assert/strict");
 globalThis.ChessEngine = require("../chess/engine.js");
 globalThis.DraughtsEngine = require("../draughts/engine.js");
 globalThis.ArimaaEngine = require("../arimaa/engine.js");
+globalThis.OthelloEngine = require("../othello/engine.js");
+globalThis.ConnectFourEngine = require("../connect-four/engine.js");
+globalThis.ShogiEngine = require("../shogi/engine.js");
+globalThis.GoEngine = require("../go/engine.js");
 
 const Replay = require("../replay.js");
 const Glicko2 = require("../glicko2.js");
@@ -412,4 +416,61 @@ test("Storage persists Glicko-2 ratings on AI games, skips PvP, and restores bac
   assert.equal(imported.ok, true);
   assert.equal(Storage.getPlayerRating("chess").rating, afterPlayer.rating);
   assert.equal(Storage.getEngineRating("chess", "4").rating, afterEngine.rating);
+});
+
+test("Replay builds timelines and formats exports for Othello, Connect Four, Shogi, and Go", () => {
+  const oth = Replay.buildReplayTimeline({
+    game: "othello",
+    mode: "ai",
+    difficulty: "4",
+    humanSide: "b",
+    winnerSide: "b",
+    endReason: "completed",
+    moves: ["d3", "c3"],
+  });
+  assert.equal(oth.ok, true);
+  assert.equal(oth.frames.length, 3);
+  assert.ok(Replay.formatOthelloTranscript({ game: "othello", moves: ["d3", "c3"], winnerSide: "b" }).includes('[Result "1-0"]'));
+
+  const c4 = Replay.buildReplayTimeline({
+    game: "connect-four",
+    mode: "pvp",
+    winnerSide: "r",
+    endReason: "connect4",
+    moves: ["4", "3", "4", "3", "4", "3", "4"],
+  });
+  assert.equal(c4.ok, true);
+  assert.equal(c4.frames.length, 8);
+  assert.equal(c4.frames[7].winLine.length, 4);
+  assert.ok(Replay.formatConnectFourNotation({ game: "connect-four", moves: ["4", "3"], winnerSide: "r" }).includes("1. 4 3"));
+
+  const shogi = Replay.buildReplayTimeline({
+    game: "shogi",
+    mode: "ai",
+    difficulty: "4",
+    humanSide: "b",
+    winnerSide: "b",
+    endReason: "checkmate",
+    moves: ["7g7f", "3c3d"],
+  });
+  assert.equal(shogi.ok, true);
+  assert.equal(shogi.frames.length, 3);
+  assert.ok(shogi.frames[2].sfen);
+  assert.ok(Replay.formatShogiUsi({ game: "shogi", moves: ["7g7f", "3c3d"], winnerSide: "b" }).includes("1. 7g7f 3c3d"));
+
+  const go = Replay.buildReplayTimeline({
+    game: "go",
+    variant: "9x9",
+    mode: "ai",
+    difficulty: "4",
+    humanSide: "b",
+    winnerSide: "b",
+    endReason: "score",
+    moves: ["E5", "C3", "pass", "pass"],
+  });
+  assert.equal(go.ok, true);
+  assert.equal(go.frames.length, 5);
+  const sgf = Replay.formatGoSgf({ game: "go", variant: "9x9", moves: ["E5", "C3", "pass"], winnerSide: "b" });
+  assert.ok(sgf.includes("SZ[9]"));
+  assert.ok(sgf.includes(";B[ee];W[cg];B[]"));
 });
