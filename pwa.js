@@ -24,15 +24,28 @@
         clearTimeout(timer);
         resolve(event.data || { ok: false });
       };
-      sw.postMessage(payload, [channel.port2]);
+      try {
+        sw.postMessage(payload, [channel.port2]);
+      } catch (err) {
+        clearTimeout(timer);
+        reject(err);
+      }
     });
   }
 
   async function getActiveSw() {
     if (!("serviceWorker" in navigator)) return null;
     try {
-      const reg = await navigator.serviceWorker.ready;
-      return reg.active || navigator.serviceWorker.controller || null;
+      const reg = typeof navigator.serviceWorker.getRegistration === "function"
+        ? await navigator.serviceWorker.getRegistration()
+        : null;
+      if (!reg) return navigator.serviceWorker.controller || null;
+      if (reg.active) return reg.active;
+      const readyReg = await Promise.race([
+        navigator.serviceWorker.ready,
+        new Promise((resolve) => setTimeout(() => resolve(null), 5000)),
+      ]);
+      return (readyReg && readyReg.active) || navigator.serviceWorker.controller || null;
     } catch {
       return null;
     }
@@ -109,26 +122,30 @@
       return { ok: false, error: "Offline Cache API is unavailable in this browser." };
     }
 
-    const { cacheName, urls } = await getEngineConfig(sw);
-    const scope = getScopeUrl();
-    const cache = await caches.open(cacheName);
-    let cachedCount = 0;
-    for (const rel of urls) {
-      const url = new URL(rel, scope).href;
-      const existing = await cache.match(url);
-      if (!existing) {
-        const resp = await fetch(url);
-        if (!resp.ok) {
-          return { ok: false, error: `Failed to download ${rel} (${resp.status}).` };
+    try {
+      const { cacheName, urls } = await getEngineConfig(sw);
+      const scope = getScopeUrl();
+      const cache = await caches.open(cacheName);
+      let cachedCount = 0;
+      for (const rel of urls) {
+        const url = new URL(rel, scope).href;
+        const existing = await cache.match(url);
+        if (!existing) {
+          const resp = await fetch(url);
+          if (!resp || !resp.ok || resp.type !== "basic" || resp.redirected) {
+            return { ok: false, error: `Failed to download ${rel} (${resp ? resp.status : "network error"}).` };
+          }
+          await cache.put(url, resp.clone());
         }
-        await cache.put(url, resp.clone());
+        cachedCount += 1;
+        if (typeof onProgress === "function") {
+          onProgress(cachedCount, urls.length);
+        }
       }
-      cachedCount += 1;
-      if (typeof onProgress === "function") {
-        onProgress(cachedCount, urls.length);
-      }
+      return { ok: true, cachedCount, totalCount: urls.length, ready: true };
+    } catch (err) {
+      return { ok: false, error: err && err.message ? err.message : "Failed to cache offline AI engines." };
     }
-    return { ok: true, cachedCount, totalCount: urls.length, ready: true };
   }
 
   if (typeof navigator !== "undefined" && "serviceWorker" in navigator && typeof window !== "undefined") {

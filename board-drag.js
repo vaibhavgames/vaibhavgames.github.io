@@ -77,7 +77,9 @@
       const squareEl = pieceEl.closest("[data-square]");
       if (!squareEl) return;
 
-      const fromSq = Number(squareEl.dataset.square);
+      const rawSq = squareEl.dataset.square;
+      if (rawSq === undefined || rawSq === "") return;
+      const fromSq = Number(rawSq);
       if (!Number.isFinite(fromSq) || !canDrag(fromSq)) return;
 
       active = {
@@ -125,31 +127,24 @@
     }
 
     function finishPointer(e, isCancel) {
-      if (!active || e.pointerId !== active.pointerId) return;
+      if (!active || (e && e.pointerId !== undefined && e.pointerId !== active.pointerId)) return;
       const cur = active;
-      active = null;
       cleanupVisuals();
-
-      if (cur.sourcePieceEl && cur.sourcePieceEl.isConnected) {
-        cur.sourcePieceEl.classList.remove("dragging-source");
-      }
-      if (cur.ghostEl && cur.ghostEl.parentNode) {
-        cur.ghostEl.remove();
-      }
-      if (cur.hoverEl) {
-        cur.hoverEl.classList.remove("drag-over");
-      }
+      active = null;
 
       if (!cur.dragging) return;
 
-      suppressClickUntil = Date.now() + 350;
       if (isCancel) {
         onDragCancel(cur.fromSq);
         return;
       }
 
       const targetEl = findSquareAt(e.clientX, e.clientY);
-      const targetSq = targetEl ? Number(targetEl.dataset.square) : null;
+      if (targetEl) {
+        suppressClickUntil = Date.now() + 350;
+      }
+      const rawTarget = targetEl ? targetEl.dataset.square : "";
+      const targetSq = rawTarget !== undefined && rawTarget !== "" ? Number(rawTarget) : null;
       if (targetSq === null || !Number.isFinite(targetSq) || targetSq === cur.fromSq) {
         onDragCancel(cur.fromSq);
         return;
@@ -166,6 +161,10 @@
       finishPointer(e, true);
     }
 
+    function onWindowBlur() {
+      if (active) finishPointer(null, true);
+    }
+
     function onClickCapture(e) {
       if (Date.now() < suppressClickUntil) {
         suppressClickUntil = 0;
@@ -179,6 +178,7 @@
     window.addEventListener("pointermove", onPointerMove, { passive: false });
     window.addEventListener("pointerup", onPointerUp);
     window.addEventListener("pointercancel", onPointerCancel);
+    window.addEventListener("blur", onWindowBlur);
 
     return {
       destroy() {
@@ -189,6 +189,7 @@
         window.removeEventListener("pointermove", onPointerMove);
         window.removeEventListener("pointerup", onPointerUp);
         window.removeEventListener("pointercancel", onPointerCancel);
+        window.removeEventListener("blur", onWindowBlur);
       },
     };
   }

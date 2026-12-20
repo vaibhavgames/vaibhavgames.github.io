@@ -58,8 +58,8 @@
     ];
 
     for (let i = 0; i < moves.length; i += 1) {
-      const raw = String(moves[i] || "");
-      const m = raw.match(/([XO])\s*(?:→|->)?\s*R(?:ow\s*)?(\d+)\s*,\s*C(?:ol\s*)?(\d+)/i);
+      const raw = String(moves[i] || "").trim();
+      const m = raw.match(/^([XO])\s*(?:→|->)?\s*R(?:ow\s*)?(\d+)\s*,\s*C(?:ol\s*)?(\d+)$/i);
       if (!m) {
         return { ok: false, game: "tic-tac-toe", frames, error: `Could not parse move: ${raw}` };
       }
@@ -187,10 +187,12 @@
   function parseDraughtsNums(notation) {
     const hasKing = /\(K\)/i.test(notation);
     const cleaned = String(notation || "").replace(/\(K\)/gi, "").trim();
-    const nums = cleaned
-      .split(/[-×x\s]+/)
-      .map((s) => Number(s))
-      .filter((n) => Number.isFinite(n) && n > 0);
+    if (!cleaned) return { nums: [], hasKing };
+    const tokens = cleaned.split(/[-×x\s]+/).filter(Boolean);
+    if (tokens.some((s) => !/^\d+$/.test(s))) {
+      return { nums: [], hasKing };
+    }
+    const nums = tokens.map((s) => Number(s)).filter((n) => Number.isFinite(n) && n > 0);
     return { nums, hasKing };
   }
 
@@ -730,6 +732,9 @@
       if (sq === null) {
         return { ok: false, game: "go", frames, error: `Could not parse move ${i + 1}: ${raw}` };
       }
+      if (game.phase === "scoring" && typeof Engine.resumeFromScoring === "function") {
+        Engine.resumeFromScoring(game);
+      }
       const rec = Engine.makeMove(game, sq, true);
       if (!rec) {
         return { ok: false, game: "go", frames, error: `Illegal move ${i + 1}: ${raw}` };
@@ -1218,7 +1223,7 @@
     let re = "Void";
     if (e.winnerSide === "b") re = "B+";
     else if (e.winnerSide === "w") re = "W+";
-    else if (e.winnerSide === null && e.endReason !== "playing") re = "Draw";
+    else if ((e.winnerSide === null || e.winnerSide === undefined) && e.endReason !== "playing") re = "Draw";
     if (e.endReason === "resignation" && (e.winnerSide === "b" || e.winnerSide === "w")) {
       re = `${e.winnerSide.toUpperCase()}+R`;
     } else if (e.endReason === "timeout" && (e.winnerSide === "b" || e.winnerSide === "w")) {

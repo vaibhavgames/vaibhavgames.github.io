@@ -33,6 +33,7 @@
   const promoDescEl = document.getElementById("promo-desc");
   const promoYesBtn = document.getElementById("promo-yes-btn");
   const promoNoBtn = document.getElementById("promo-no-btn");
+  const promoCancelBtn = document.getElementById("promo-cancel-btn");
 
   const modeBtns = Array.from(document.querySelectorAll("[data-mode]"));
   const diffBtns = Array.from(document.querySelectorAll("[data-difficulty]"));
@@ -74,6 +75,8 @@
   let resignedBy = null;
   let timedOutBy = null;
   let activeReplay = null;
+  let activeReplayEntry = null;
+  let activeReplayFrame = null;
   let replayBoardBar = null;
   let audioCtx = null;
 
@@ -178,11 +181,14 @@
   }
 
   function renderControls() {
-    const locked = game.history.length > 0 && !game.isOver;
+    const locked = Boolean(activeReplay) || (game.history.length > 0 && !game.isOver);
+    const controlsEl = document.querySelector(".controls");
+    if (controlsEl) controlsEl.classList.toggle("hidden", Boolean(activeReplay));
     modeBtns.forEach((b) => {
       const active = b.dataset.mode === mode;
       b.classList.toggle("active", active);
       b.setAttribute("aria-pressed", String(active));
+      b.disabled = Boolean(activeReplay);
     });
     diffBtns.forEach((b) => {
       const active = b.dataset.difficulty === difficulty;
@@ -203,10 +209,12 @@
       b.disabled = locked;
     });
     difficultyGroup.classList.toggle("hidden", mode !== "ai");
+    difficultyGroup.classList.toggle("is-locked", locked && mode === "ai");
     colorGroup.classList.toggle("hidden", mode !== "ai");
-    lockNoteEl.classList.toggle("hidden", !locked || mode !== "ai");
+    lockNoteEl.classList.toggle("hidden", !locked || Boolean(activeReplay));
     engineLevelBadge.textContent = `Alpha-Beta • Lvl ${difficulty}`;
-    undoBtn.disabled = Boolean(activeReplay) || game.undoStack.length === 0 || aiThinking;
+    const minUndo = mode === "ai" && humanColor === "w" ? 2 : 1;
+    undoBtn.disabled = Boolean(activeReplay) || game.isOver || aiThinking || game.undoStack.length < minUndo;
     resignBtn.disabled = Boolean(activeReplay) || game.isOver || game.history.length === 0;
     renderRatings();
   }
@@ -228,7 +236,8 @@
       const ms = s.remaining[side] ?? 0;
       el.textContent = ClockMod.formatClockMs(ms);
       el.classList.toggle("active", s.running && s.activeSide === side);
-      el.classList.toggle("low", ms > 0 && ms < 20000);
+      el.classList.toggle("low-time", ms > 0 && ms <= 30000);
+      el.classList.toggle("flagged", ms === 0 || timedOutBy === side);
     });
   }
 
@@ -440,13 +449,18 @@
   }
 
   function commitHumanMove(move) {
+    if (!isHumanTurn()) return;
     const rec = Engine.makeMove(game, move, true);
     if (!rec) return;
     playKomaSound(Boolean(move.captured));
     legalMovesCache = Engine.getLegalMoves(game);
-    if (matchClock) matchClock.onMoveComplete(rec.mover, game.turn, true);
-    if (game.isOver) recordIfFinished();
-    else persistActive();
+    if (game.isOver) {
+      if (matchClock) matchClock.stop();
+      recordIfFinished();
+    } else {
+      if (matchClock && !matchClock.onMoveComplete(rec.mover, game.turn, true)) return;
+      persistActive();
+    }
     renderAll();
     maybeScheduleAi();
   }
@@ -470,7 +484,11 @@
         if (rec) {
           playKomaSound(Boolean(move.captured));
           legalMovesCache = Engine.getLegalMoves(game);
-          if (matchClock) matchClock.onMoveComplete(rec.mover, game.turn, true);
+          if (game.isOver) {
+            if (matchClock) matchClock.stop();
+          } else if (matchClock && !matchClock.onMoveComplete(rec.mover, game.turn, true)) {
+            return;
+          }
         }
       }
       if (game.isOver) recordIfFinished();
@@ -516,10 +534,11 @@
       return `Time out — ${label}`;
     }
     if (!game.winner) return "Draw";
+    const reasonLabel = game.endReason === "stalemate" ? "No legal moves" : "Checkmate";
     if (mode === "ai") {
-      return `Checkmate — ${game.winner === humanColor ? "You win" : "AI wins"}`;
+      return `${reasonLabel} — ${game.winner === humanColor ? "You win" : "AI wins"}`;
     }
-    return `Checkmate — ${name(game.winner)} wins`;
+    return `${reasonLabel} — ${name(game.winner)} wins`;
   }
 
   function updateStatus() {
@@ -587,6 +606,7 @@
 
   function handleResign() {
     if (activeReplay || game.isOver) return;
+    closePromoDialog();
     clearTimeout(aiTimer);
     aiThinking = false;
     resignedBy = mode === "ai" ? humanColor : game.turn;
@@ -599,6 +619,7 @@
 
   function handleTimeout(flaggedSide) {
     if (activeReplay || game.isOver) return;
+    closePromoDialog();
     clearTimeout(aiTimer);
     aiThinking = false;
     timedOutBy = flaggedSide;
@@ -631,7 +652,9 @@
   }
 
   function handleUndo() {
-    if (activeReplay || aiThinking || game.undoStack.length === 0) return;
+    const minUndo = mode === "ai" && humanColor === "w" ? 2 : 1;
+    if (activeReplay || aiThinking || game.isOver || game.undoStack.length < minUndo) return;
+    closePromoDialog();
     if (resignConfirm) resignConfirm.reset();
     selectedSq = null;
     selectedHandType = null;
@@ -644,11 +667,16 @@
       Engine.undoMove(game);
     }
     legalMovesCache = Engine.getLegalMoves(game);
+    if (matchClock && matchClock.isEnabled()) {
+      if (game.history.length === 0) matchClock.setPreset(timeControl);
+      else matchClock.resumeTurn(game.turn);
+    }
     gameRecorded = false;
     resignedBy = null;
     timedOutBy = null;
     persistActive();
     renderAll();
+    maybeScheduleAi();
   }
 
   function exitReplay() {
@@ -656,6 +684,8 @@
       activeReplay.destroy();
       activeReplay = null;
     }
+    activeReplayEntry = null;
+    activeReplayFrame = null;
     replayBoardBar = null;
     replayMountEl.classList.add("hidden");
     replayMountEl.innerHTML = "";
@@ -665,13 +695,18 @@
     if (!Replay) return;
     const timeline = Replay.buildReplayTimeline(entry);
     if (!timeline.ok || timeline.frames.length < 2) return;
+    closePromoDialog();
     clearTimeout(aiTimer);
     aiThinking = false;
     exitReplay();
+    activeReplayEntry = entry;
     activeReplay = Replay.createReplayPlayer({
       timeline,
       initialIndex: 0,
-      onFrame: (frame) => renderBoard(frame),
+      onFrame: (frame) => {
+        activeReplayFrame = frame;
+        renderBoard(frame);
+      },
       onStateChange: (st) => {
         if (replayBoardBar) replayBoardBar.sync(st);
       },
@@ -709,6 +744,18 @@
     commitHumanMove(move);
   });
 
+  if (promoCancelBtn) {
+    promoCancelBtn.addEventListener("click", closePromoDialog);
+  }
+  promoModalEl.addEventListener("click", (e) => {
+    if (e.target === promoModalEl) closePromoDialog();
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !promoModalEl.classList.contains("hidden")) {
+      closePromoDialog();
+    }
+  });
+
   modeBtns.forEach((b) => b.addEventListener("click", () => {
     const next = b.dataset.mode === "pvp" ? "pvp" : "ai";
     if (next === mode) return;
@@ -743,7 +790,12 @@
   undoBtn.addEventListener("click", handleUndo);
   flipBtn.addEventListener("click", () => {
     flipped = !flipped;
-    renderBoard();
+    if (activeReplay) {
+      activeReplay.emitCurrent();
+    } else {
+      persistActive();
+      renderBoard();
+    }
     renderClocks();
   });
   newGameBtn.addEventListener("click", startNewGame);
@@ -763,22 +815,34 @@
 
   copySfenBtn.addEventListener("click", () => {
     if (!HistoryUI) return;
-    HistoryUI.copyTextWithFeedback(copySfenBtn, () => Engine.gameToSfen(game), "SFEN");
+    HistoryUI.copyTextWithFeedback(
+      copySfenBtn,
+      () => (activeReplay && activeReplayFrame && activeReplayFrame.sfen ? activeReplayFrame.sfen : Engine.gameToSfen(game)),
+      "SFEN"
+    );
   });
 
   copyUsiBtn.addEventListener("click", () => {
     if (!HistoryUI || !Replay) return;
-    const entry = {
-      game: GAME_ID,
-      mode,
-      difficulty,
-      humanSide: mode === "ai" ? humanColor : null,
-      winnerSide: game.winner,
-      endReason: game.isOver ? (game.endReason || "checkmate") : "playing",
-      moves: game.history.slice(),
-      endedAt: Date.now(),
-    };
-    HistoryUI.copyTextWithFeedback(copyUsiBtn, () => Replay.formatShogiUsi(entry), "USI");
+    HistoryUI.copyTextWithFeedback(
+      copyUsiBtn,
+      () => {
+        if (activeReplay && activeReplayEntry) {
+          return Replay.formatShogiUsi(activeReplayEntry);
+        }
+        return Replay.formatShogiUsi({
+          game: GAME_ID,
+          mode,
+          difficulty,
+          humanSide: mode === "ai" ? humanColor : null,
+          winnerSide: game.winner,
+          endReason: game.isOver ? (game.endReason || "checkmate") : "playing",
+          moves: game.history.slice(),
+          endedAt: Date.now(),
+        });
+      },
+      "USI"
+    );
   });
 
   statsBtn.addEventListener("click", () => {

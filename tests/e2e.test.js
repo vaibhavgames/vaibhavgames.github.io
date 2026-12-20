@@ -549,10 +549,15 @@ test("Browser E2E: Hub lazy-loading, global sound sync, WASM AIs, clocks, Arimaa
     await browser.waitFor('!document.getElementById("setup-panel").classList.contains("hidden")', 5000, "Clean reset to setup");
 
     // 6. Service Worker registration, atomic precache integrity, and cache-first WASM verification.
+    const swSource = fs.readFileSync(path.join(ROOT_DIR, "sw.js"), "utf8");
+    const cacheNameMatch = swSource.match(/const CACHE_NAME = ['"]([^'"]+)['"]/);
+    assert.ok(cacheNameMatch, "sw.js should declare CACHE_NAME");
+    const expectedCacheName = cacheNameMatch[1];
+
     await browser.goto(`${srv.baseUrl}/`);
     const swInfo = await browser.evaluate(`(async () => {
       const reg = await navigator.serviceWorker.ready;
-      const cache = await caches.open("vaibhav-games-v17");
+      const cache = await caches.open(${JSON.stringify(expectedCacheName)});
       const chessEngineResp = await cache.match(new URL("chess/engine.js", location.href).href);
       const chessEngineText = chessEngineResp ? await chessEngineResp.text() : "";
       const glickoResp = await cache.match(new URL("glicko2.js", location.href).href);
@@ -562,7 +567,7 @@ test("Browser E2E: Hub lazy-loading, global sound sync, WASM AIs, clocks, Arimaa
         hasGlicko: Boolean(glickoResp),
       };
     })()`);
-    assert.equal(swInfo.hasActive, true, "Service Worker vaibhav-games-v17 should activate cleanly");
+    assert.equal(swInfo.hasActive, true, `Service Worker ${expectedCacheName} should activate cleanly`);
     assert.equal(swInfo.hasPieceNames, true, "Precached chess/engine.js should match current deploy");
     assert.equal(swInfo.hasGlicko, true, "Precached glicko2.js should be present in SW cache");
 

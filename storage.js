@@ -256,28 +256,91 @@
     return fresh;
   }
 
+  function isValidGameId(gameId) {
+    return typeof gameId === "string" && Object.prototype.hasOwnProperty.call(GAME_META, gameId);
+  }
+
+  function isPlainObject(value) {
+    return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+  }
+
+  function sanitizeRatingChange(raw) {
+    if (!isPlainObject(raw)) return null;
+    const nums = ["playerBefore", "playerAfter", "playerDelta", "playerRdAfter", "engineBefore", "engineAfter", "engineDelta"];
+    if (!Number.isFinite(raw.playerBefore) || !Number.isFinite(raw.playerAfter)) return null;
+    const out = { ...raw };
+    for (const k of nums) {
+      if (raw[k] !== undefined && raw[k] !== null) {
+        out[k] = Number.isFinite(raw[k]) ? raw[k] : 0;
+      }
+    }
+    if (out.playerDelta === undefined) out.playerDelta = Math.round(out.playerAfter - out.playerBefore);
+    return out;
+  }
+
+  function sanitizeHistoryEntry(entry, gameId) {
+    if (!isPlainObject(entry) || !entry.id) return null;
+    const moves = Array.isArray(entry.moves) ? entry.moves.slice(0, 1000) : [];
+    const safeMoveCount = Number.isFinite(entry.moveCount) && entry.moveCount >= 0
+      ? Math.floor(entry.moveCount)
+      : moves.length;
+    const safeEndedAt = Number.isFinite(entry.endedAt) ? entry.endedAt : null;
+    const safeStartedAt = Number.isFinite(entry.startedAt) ? entry.startedAt : safeEndedAt;
+    const safeDurationMs = Number.isFinite(entry.durationMs) && entry.durationMs >= 0 ? entry.durationMs : 0;
+    const mode = entry.mode === "pvp" ? "pvp" : "ai";
+    const difficulty = mode === "ai" ? normalizeDifficulty(entry.difficulty, "4") : null;
+    return {
+      ...entry,
+      id: String(entry.id),
+      game: isValidGameId(entry.game) ? entry.game : gameId,
+      variant: typeof entry.variant === "string" ? entry.variant : null,
+      mode,
+      difficulty,
+      humanSide: typeof entry.humanSide === "string" ? entry.humanSide : null,
+      winnerSide: typeof entry.winnerSide === "string" ? entry.winnerSide : null,
+      outcomeForUser: typeof entry.outcomeForUser === "string" ? entry.outcomeForUser : "draw",
+      endReason: typeof entry.endReason === "string" ? entry.endReason : "finished",
+      resultLabel: typeof entry.resultLabel === "string" ? entry.resultLabel : "Game finished",
+      moveCount: safeMoveCount,
+      moves,
+      startedAt: safeStartedAt,
+      endedAt: safeEndedAt,
+      durationMs: safeDurationMs,
+      ratingChange: sanitizeRatingChange(entry.ratingChange),
+    };
+  }
+
   function normalizeStore(raw) {
     const store = createDefaultStore();
-    if (!raw || typeof raw !== "object") return store;
+    if (!isPlainObject(raw)) return store;
 
-    if (raw.settings && typeof raw.settings === "object" && typeof raw.settings.soundEnabled === "boolean") {
+    const hasGlobalSound = isPlainObject(raw.settings) && typeof raw.settings.soundEnabled === "boolean";
+    if (hasGlobalSound) {
       store.settings.soundEnabled = raw.settings.soundEnabled;
+    } else if (isPlainObject(raw.preferences)) {
+      const explicitVals = GAME_IDS
+        .map((id) => (isPlainObject(raw.preferences[id]) ? raw.preferences[id].soundEnabled : undefined))
+        .filter((v) => typeof v === "boolean");
+      if (explicitVals.length > 0 && explicitVals.every((v) => v === false)) {
+        store.settings.soundEnabled = false;
+      }
     }
 
     for (const id of GAME_IDS) {
-      if (raw.preferences && raw.preferences[id] && typeof raw.preferences[id] === "object") {
+      if (raw.preferences && isPlainObject(raw.preferences[id])) {
         store.preferences[id] = { ...store.preferences[id], ...raw.preferences[id] };
       }
       store.preferences[id].soundEnabled = store.settings.soundEnabled;
-      if (raw.stats && raw.stats[id]) {
+      if (raw.stats && isPlainObject(raw.stats[id])) {
         store.stats[id] = normalizeGameStats(id, raw.stats[id]);
       }
-      if (raw.activeGames && raw.activeGames[id] && typeof raw.activeGames[id] === "object") {
+      if (raw.activeGames && isPlainObject(raw.activeGames[id])) {
         store.activeGames[id] = raw.activeGames[id];
       }
       if (raw.history && Array.isArray(raw.history[id])) {
         store.history[id] = raw.history[id]
-          .filter((entry) => entry && typeof entry === "object" && entry.id)
+          .map((entry) => sanitizeHistoryEntry(entry, id))
+          .filter(Boolean)
           .slice(0, MAX_HISTORY_PER_GAME);
       }
     }
@@ -330,15 +393,16 @@
       const normalized = normalizeStore(parsed);
       return normalized;
     } catch {
+      if (memoryFallback) return normalizeStore(memoryFallback);
       return createDefaultStore();
     }
   }
 
-  function trimHistoryForQuota(store) {
+  function trimHistoryForQuota(historyMap) {
     let trimmed = false;
     for (const id of GAME_IDS) {
-      if (store.history[id].length > 10) {
-        store.history[id] = store.history[id].slice(0, Math.floor(store.history[id].length / 2));
+      if (historyMap[id].length > 10) {
+        historyMap[id] = historyMap[id].slice(0, Math.floor(historyMap[id].length / 2));
         trimmed = true;
       }
     }
@@ -353,11 +417,18 @@
       root.localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
       return true;
     } catch {
-      // Attempt graceful quota recovery by trimming old history entries.
+      // Attempt graceful quota recovery on a cloned history map so failed saves don't corrupt in-memory data.
       try {
-        if (trimHistoryForQuota(store)) {
-          root.localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
-          return true;
+        const candidate = { ...store, history: { ...store.history } };
+        while (trimHistoryForQuota(candidate.history)) {
+          try {
+            root.localStorage.setItem(STORAGE_KEY, JSON.stringify(candidate));
+            store.history = candidate.history;
+            memoryFallback = store;
+            return true;
+          } catch {
+            // Keep trimming until it fits or reaches the floor.
+          }
         }
       } catch {
         // Ignore storage errors in restricted browsing contexts.
@@ -371,7 +442,7 @@
   }
 
   function getPreferences(gameId) {
-    if (!GAME_META[gameId]) return {};
+    if (!isValidGameId(gameId)) return {};
     const store = loadStore();
     const merged = { ...DEFAULT_PREFERENCES[gameId], ...store.preferences[gameId] };
     merged.difficulty = normalizeDifficulty(merged.difficulty, "4");
@@ -380,7 +451,7 @@
   }
 
   function savePreferences(gameId, prefs) {
-    if (!GAME_META[gameId] || !prefs || typeof prefs !== "object") return false;
+    if (!isValidGameId(gameId) || !prefs || typeof prefs !== "object") return false;
     const store = loadStore();
     store.preferences[gameId] = { ...store.preferences[gameId], ...prefs };
     if (typeof prefs.soundEnabled === "boolean") {
@@ -410,20 +481,20 @@
   }
 
   function getActiveGame(gameId) {
-    if (!GAME_META[gameId]) return null;
+    if (!isValidGameId(gameId)) return null;
     const store = loadStore();
     return store.activeGames[gameId] || null;
   }
 
   function saveActiveGame(gameId, activeState) {
-    if (!GAME_META[gameId]) return false;
+    if (!isValidGameId(gameId)) return false;
     const store = loadStore();
     store.activeGames[gameId] = activeState || null;
     return saveStore(store);
   }
 
   function clearActiveGame(gameId) {
-    if (!GAME_META[gameId]) return false;
+    if (!isValidGameId(gameId)) return false;
     const store = loadStore();
     store.activeGames[gameId] = null;
     return saveStore(store);
@@ -436,19 +507,19 @@
   }
 
   function getStats(gameId) {
-    if (!GAME_META[gameId]) return null;
+    if (!isValidGameId(gameId)) return null;
     const store = loadStore();
     return store.stats[gameId];
   }
 
   function getPlayerRating(gameId) {
-    if (!GAME_META[gameId]) return null;
+    if (!isValidGameId(gameId)) return null;
     const s = getStats(gameId);
     return s && s.rating ? { ...s.rating } : null;
   }
 
   function getEngineRating(gameId, difficulty) {
-    if (!GAME_META[gameId]) return null;
+    if (!isValidGameId(gameId)) return null;
     const s = getStats(gameId);
     const key = normalizeDifficulty(difficulty, "4");
     const r = s && s.engineRatings ? s.engineRatings[key] : null;
@@ -456,7 +527,7 @@
   }
 
   function getAllEngineRatings(gameId) {
-    if (!GAME_META[gameId]) return null;
+    if (!isValidGameId(gameId)) return null;
     const s = getStats(gameId);
     const out = {};
     for (const diff of DIFFICULTY_LEVELS) {
@@ -468,7 +539,7 @@
   }
 
   function getRatingHistory(gameId) {
-    if (!GAME_META[gameId]) return [];
+    if (!isValidGameId(gameId)) return [];
     const s = getStats(gameId);
     return s && Array.isArray(s.ratingHistory) ? s.ratingHistory.map((pt) => ({ ...pt })) : [];
   }
@@ -515,6 +586,7 @@
   }
 
   function getScoreboard(gameId) {
+    if (!isValidGameId(gameId)) return { X: 0, O: 0, draw: 0 };
     const store = loadStore();
     const s = store.stats[gameId];
     if (!s || !s.scoreboard) return { X: 0, O: 0, draw: 0 };
@@ -522,7 +594,7 @@
   }
 
   function setScoreboard(gameId, scoreboard) {
-    if (!GAME_META[gameId]) return false;
+    if (!isValidGameId(gameId)) return false;
     const store = loadStore();
     const clean = {
       X: Number.isFinite(scoreboard?.X) && scoreboard.X >= 0 ? scoreboard.X : 0,
@@ -537,7 +609,7 @@
   }
 
   function recordCompletedGame(gameId, record) {
-    if (!GAME_META[gameId] || !record || typeof record !== "object") return null;
+    if (!isValidGameId(gameId) || !record || typeof record !== "object") return null;
 
     const store = loadStore();
     const stats = store.stats[gameId];
@@ -615,7 +687,6 @@
       } else if (record.outcomeForUser === "p2_win") {
         stats.byMode.pvp.p2Wins += 1;
       } else {
-        stats.draws += 1;
         stats.byMode.pvp.draws += 1;
       }
     }
@@ -670,7 +741,7 @@
   }
 
   function getHistory(gameId) {
-    if (!GAME_META[gameId]) return [];
+    if (!isValidGameId(gameId)) return [];
     const store = loadStore();
     return store.history[gameId] || [];
   }
@@ -688,7 +759,7 @@
   }
 
   function deleteHistoryEntry(gameId, entryId) {
-    if (!GAME_META[gameId] || !entryId) return false;
+    if (!isValidGameId(gameId) || !entryId) return false;
     const store = loadStore();
     const before = store.history[gameId].length;
     store.history[gameId] = store.history[gameId].filter((e) => e.id !== entryId);
@@ -697,7 +768,7 @@
   }
 
   function clearGameData(gameId, options = {}) {
-    if (!GAME_META[gameId]) return false;
+    if (!isValidGameId(gameId)) return false;
     const { stats = true, history = true, active = false } = options;
     const store = loadStore();
 
@@ -744,12 +815,27 @@
   function importAllData(jsonText) {
     try {
       const parsed = JSON.parse(jsonText);
-      const rawData = parsed && parsed.data ? parsed.data : parsed;
-      if (!rawData || typeof rawData !== "object" || (!rawData.stats && !rawData.history && !rawData.preferences && !rawData.settings)) {
+      const rawData = isPlainObject(parsed) && parsed.data !== undefined ? parsed.data : parsed;
+      if (!isPlainObject(rawData)) {
+        return { ok: false, error: "Invalid Vaibhav Games backup file." };
+      }
+      const sections = ["stats", "history", "preferences", "settings", "activeGames"];
+      let hasAnySection = false;
+      for (const key of sections) {
+        if (rawData[key] !== undefined && rawData[key] !== null) {
+          if (!isPlainObject(rawData[key])) {
+            return { ok: false, error: "Invalid Vaibhav Games backup file." };
+          }
+          hasAnySection = true;
+        }
+      }
+      if (!hasAnySection) {
         return { ok: false, error: "Invalid Vaibhav Games backup file." };
       }
       const normalized = normalizeStore(rawData);
-      saveStore(normalized);
+      if (!saveStore(normalized)) {
+        return { ok: false, error: "Could not save imported backup to local storage." };
+      }
       if (normalized.stats["tic-tac-toe"] && normalized.stats["tic-tac-toe"].scoreboard) {
         syncLegacyTttScores(normalized.stats["tic-tac-toe"].scoreboard);
       }

@@ -472,6 +472,7 @@
   }
 
   function getLegalMoves(game, fromSquare = null) {
+    if (game.status && game.status !== "playing") return [];
     const pseudo = [];
     if (fromSquare !== null) {
       pseudo.push(...generatePseudoMovesForSquare(game, fromSquare));

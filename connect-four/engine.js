@@ -23,7 +23,7 @@
     "5": { depth: 6, randomRate: 0, label: "Intermediate" },
     "6": { depth: 8, randomRate: 0, label: "Strong" },
     "7": { depth: 10, randomRate: 0, label: "Master" },
-    "8": { depth: 12, randomRate: 0, label: "Unbeatable" },
+    "8": { depth: 12, randomRate: 0, label: "Grandmaster" },
   };
 
   function opponent(color) {
@@ -278,7 +278,11 @@
     return score;
   }
 
-  function solveNegamax(cur, mask, moves, depth, alpha, beta, tt) {
+  function solveNegamax(cur, mask, moves, depth, alpha, beta, tt, ctx) {
+    if (ctx && (ctx.nodes++ & 2047) === 0 && Date.now() >= ctx.deadline) {
+      ctx.aborted = true;
+      return 0;
+    }
     if (moves >= CELLS) return 0;
 
     // Immediate winning move check
@@ -316,7 +320,8 @@
     for (let i = 0; i < playableCols.length; i += 1) {
       const c = playableCols[i];
       const next = playBit(cur, mask, c);
-      const val = -solveNegamax(next.cur, next.mask, moves + 1, depth - 1, -beta, -alpha, tt);
+      const val = -solveNegamax(next.cur, next.mask, moves + 1, depth - 1, -beta, -alpha, tt, ctx);
+      if (ctx && ctx.aborted) return 0;
       if (val > best) best = val;
       if (val > alpha) alpha = val;
       if (alpha >= beta) break;
@@ -358,21 +363,34 @@
     }
 
     const tt = new Map();
-    const depth = cfg.depth;
-    let bestScore = -Infinity;
-    let bestCols = [];
+    const maxDepth = cfg.depth;
+    const budgetMs = Number(key) >= 7 ? 450 : 250;
+    const ctx = { deadline: Date.now() + budgetMs, aborted: false, nodes: 0 };
+    const startDepth = maxDepth > 6 ? 6 : maxDepth;
+    let bestCols = [COL_ORDER.find((c) => canPlayBit(mask, c)) ?? legal[0]];
 
-    for (let i = 0; i < COL_ORDER.length; i += 1) {
-      const c = COL_ORDER[i];
-      if (!canPlayBit(mask, c)) continue;
-      const next = playBit(cur, mask, c);
-      const score = -solveNegamax(next.cur, next.mask, moves + 1, depth - 1, -Infinity, Infinity, tt);
-      if (score > bestScore) {
-        bestScore = score;
-        bestCols = [c];
-      } else if (score === bestScore) {
-        bestCols.push(c);
+    for (let depth = startDepth; depth <= maxDepth; depth += 1) {
+      ctx.aborted = false;
+      let bestScore = -Infinity;
+      let iterCols = [];
+
+      for (let i = 0; i < COL_ORDER.length; i += 1) {
+        const c = COL_ORDER[i];
+        if (!canPlayBit(mask, c)) continue;
+        const next = playBit(cur, mask, c);
+        const score = -solveNegamax(next.cur, next.mask, moves + 1, depth - 1, -Infinity, Infinity, tt, ctx);
+        if (ctx.aborted) break;
+        if (score > bestScore) {
+          bestScore = score;
+          iterCols = [c];
+        } else if (score === bestScore) {
+          iterCols.push(c);
+        }
       }
+
+      if (ctx.aborted) break;
+      if (iterCols.length > 0) bestCols = iterCols;
+      if (bestScore >= 10000) break;
     }
 
     return bestCols[Math.floor(Math.random() * bestCols.length)] ?? legal[0];
@@ -392,13 +410,30 @@
     };
   }
 
+  function computeHeightsFromBoard(board) {
+    const heights = Array(COLS).fill(0);
+    for (let c = 0; c < COLS; c += 1) {
+      let count = 0;
+      for (let r = ROWS - 1; r >= 0; r -= 1) {
+        if (board[r * COLS + c]) count += 1;
+      }
+      heights[c] = count;
+    }
+    return heights;
+  }
+
   function restoreGame(raw) {
     if (!raw || !Array.isArray(raw.board) || raw.board.length !== CELLS) {
       return createGame();
     }
+    const board = raw.board.slice();
+    const validHeights =
+      Array.isArray(raw.heights) &&
+      raw.heights.length === COLS &&
+      raw.heights.every((h) => Number.isInteger(h) && h >= 0 && h <= ROWS);
     return {
-      board: raw.board.slice(),
-      heights: Array.isArray(raw.heights) && raw.heights.length === COLS ? raw.heights.slice() : Array(COLS).fill(0),
+      board,
+      heights: validHeights ? raw.heights.slice() : computeHeightsFromBoard(board),
       turn: raw.turn === "y" ? "y" : "r",
       history: Array.isArray(raw.history) ? raw.history.slice() : [],
       undoStack: [],

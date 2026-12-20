@@ -2,7 +2,7 @@
   "id": "./",
   "name": "Vaibhav Games",
   "short_name": "vaibhavgames",
-  "description": "Offline Lichess-style board games arcade: Chess (Stockfish 19), Arimaa (bot_sharp), Draughts (Scan 3.1), and Tic-Tac-Toe.",
+  "description": "Offline Lichess-style board games arcade: Chess (Stockfish 19), Arimaa (bot_sharp), Draughts (Scan 3.1), Tic-Tac-Toe, Othello, Connect Four, Shogi, and Go.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
@@ -69,6 +69,34 @@
       "short_name": "Tic-Tac-Toe",
       "description": "Play Tic-Tac-Toe vs Unbeatable AI",
       "url": "tic-tac-toe/",
+      "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Othello",
+      "short_name": "Othello",
+      "description": "Play Othello (Reversi) vs AI or 2 Players",
+      "url": "othello/",
+      "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Connect Four",
+      "short_name": "Connect Four",
+      "description": "Play Connect Four vs AI or 2 Players",
+      "url": "connect-four/",
+      "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Shogi",
+      "short_name": "Shogi",
+      "description": "Play Shogi (Japanese Chess) vs AI or 2 Players",
+      "url": "shogi/",
+      "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Go",
+      "short_name": "Go",
+      "description": "Play Go (9x9 & 13x13) vs AI or 2 Players",
+      "url": "go/",
       "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
     }
   ]

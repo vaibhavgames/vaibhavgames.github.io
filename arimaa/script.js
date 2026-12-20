@@ -22,6 +22,15 @@
     return "4";
   }
 
+  function escapeHtml(text) {
+    return String(text ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
   const initialPrefs = Storage
     ? Storage.getPreferences(GAME_ID)
     : { mode: "ai", difficulty: "4", humanColor: "g", soundEnabled: true };
@@ -502,7 +511,7 @@
 
       moveListEl.innerHTML = moves
         .map((line, idx) => {
-          return `<li class="move-row"><button type="button" class="replay-move-btn replay-move-line-btn${activeIdx === idx + 1 ? " active" : ""}" data-replay-ply="${idx + 1}">${line}</button></li>`;
+          return `<li class="move-row"><button type="button" class="replay-move-btn replay-move-line-btn${activeIdx === idx + 1 ? " active" : ""}" data-replay-ply="${idx + 1}">${escapeHtml(line)}</button></li>`;
         })
         .join("");
 
@@ -531,7 +540,7 @@
     moveListEl.innerHTML = hist
       .map((item) => {
         const prefix = `${item.turnNumber}${item.mover}`;
-        return `<li class="move-row"><span class="move-num">${prefix}</span><span>${item.notation}</span></li>`;
+        return `<li class="move-row"><span class="move-num">${escapeHtml(prefix)}</span><span>${escapeHtml(item.notation)}</span></li>`;
       })
       .join("");
     moveListEl.scrollTop = moveListEl.scrollHeight;
@@ -872,12 +881,17 @@
     }
 
     // Playing phase
-    // 1. Completing a pull from previous step
+    // 1. Completing a pull from previous step (unless player selected a friendly piece to push this enemy)
     if (g.lastStepPull && g.stepsLeft >= 1) {
-      const pullAct = Engine.getLegalActions(g, sq).find((a) => a.kind === "finish_pull");
-      if (pullAct) {
-        executeHumanAction(pullAct);
-        return;
+      const selectedCanPushSq =
+        state.selectedSq !== null &&
+        Engine.getLegalActions(g, state.selectedSq).some((a) => a.kind === "push" && a.enemySq === sq);
+      if (!selectedCanPushSq) {
+        const pullAct = Engine.getLegalActions(g, sq).find((a) => a.kind === "finish_pull");
+        if (pullAct) {
+          executeHumanAction(pullAct);
+          return;
+        }
       }
     }
 
@@ -1168,10 +1182,12 @@
 
     const rows = color === "g" ? [6, 7] : [0, 1];
     const parsed = [];
+    const seen = new Set();
     for (const tok of tokens) {
       if (tok.length !== 3) return false;
       const sq = Engine.parseSquare(tok.slice(1, 3));
-      if (sq === null) return false;
+      if (sq === null || seen.has(sq)) return false;
+      seen.add(sq);
       const r = Math.floor(sq / 8);
       if (!rows.includes(r)) return false;
       const pColor = tok[0] === tok[0].toUpperCase() ? "g" : "s";
@@ -1192,7 +1208,7 @@
 
   async function scheduleAiSetupIfNeeded() {
     const g = state.game;
-    if (state.mode !== "ai" || g.phase !== "setup" || g.setupTurn !== getAiColor()) {
+    if (state.replay || state.mode !== "ai" || g.phase !== "setup" || g.setupTurn !== getAiColor()) {
       return;
     }
     const aiColor = getAiColor();
@@ -1213,12 +1229,17 @@
           mode: cfg.setupMode,
           seed: (Date.now() ^ (Math.random() * 1e9)) | 0,
         });
-        if (mySeq !== aiSearchSeq || g.phase !== "setup" || g.setupTurn !== aiColor) return;
+        if (state.replay || mySeq !== aiSearchSeq || g !== state.game || g.phase !== "setup" || g.setupTurn !== aiColor) return;
         placed = applySharpPlacements(g.board, aiColor, res && res.placements);
       } catch {
+        if (state.replay || mySeq !== aiSearchSeq || g !== state.game || g.phase !== "setup" || g.setupTurn !== aiColor) return;
         placed = false;
       }
       state.isAiThinking = false;
+    }
+
+    if (state.replay || g !== state.game || g.phase !== "setup" || g.setupTurn !== aiColor) {
+      return;
     }
 
     if (!placed) {
@@ -1238,6 +1259,7 @@
   function scheduleAiTurnIfNeeded() {
     const g = state.game;
     if (
+      state.replay ||
       state.mode !== "ai" ||
       g.phase !== "playing" ||
       g.status !== "playing" ||
@@ -1248,10 +1270,10 @@
       return;
     }
 
+    cancelPendingAi();
     state.isAiThinking = true;
     renderStatusAndSteps();
     renderControls();
-    cancelPendingAi();
     const mySeq = aiSearchSeq;
     const levelKey = state.difficulty;
     const cfg = SHARP_LEVELS[levelKey] || SHARP_LEVELS["4"];
@@ -1429,7 +1451,9 @@
     const saved = Storage ? Storage.getActiveGame(GAME_ID) : null;
     const hasSavedProgress =
       saved &&
+      !saved.isFinished &&
       saved.game &&
+      saved.game.status === "playing" &&
       Array.isArray(saved.game.board) &&
       saved.game.board.length === 64 &&
       ((Array.isArray(saved.game.turnHistory) && saved.game.turnHistory.length > 0) ||
@@ -1657,6 +1681,14 @@
           updateTargetHighlights();
           return;
         }
+        if (g.lastStepPull && g.stepsLeft >= 1) {
+          const pullAct = Engine.getLegalActions(g, sq).find((a) => a.kind === "finish_pull");
+          if (pullAct) {
+            const targetBtn = boardEl.querySelector(`[data-square="${g.lastStepPull.pullerFrom}"]`);
+            if (targetBtn) targetBtn.classList.add("target-move");
+            return;
+          }
+        }
         const p = g.board[sq];
         if (p && p.color === g.turn && !Engine.isFrozen(g.board, sq)) {
           state.selectedSq = sq;
@@ -1682,7 +1714,7 @@
           return true;
         }
 
-        if (g.lastStepPull && g.stepsLeft >= 1 && toSq === g.lastStepPull.fromSq) {
+        if (g.lastStepPull && g.stepsLeft >= 1 && toSq === g.lastStepPull.pullerFrom) {
           const pullAct = Engine.getLegalActions(g, fromSq).find((a) => a.kind === "finish_pull");
           if (pullAct) {
             executeHumanAction(pullAct);

@@ -57,30 +57,31 @@ Classic Baduk / Weiqi on 9×9 and 13×13 boards.
 ```text
 .
 ├── index.html          # Browser Arcade hub page
+├── 404.html            # Custom GitHub Pages 404 page
 ├── site.css            # Shared layout, theme, and navigation styles
-├── arimaa/             # Arimaa game UI and engine
-│   ├── index.html
-│   ├── styles.css
-│   ├── engine.js
-│   └── script.js
-├── chess/              # Chess game UI and engine
-│   ├── index.html
-│   ├── styles.css
-│   ├── engine.js
-│   └── script.js
-├── draughts/           # Draughts game UI and engine
-│   ├── index.html
-│   ├── styles.css
-│   ├── engine.js
-│   └── script.js
-├── tic-tac-toe/        # Tic-Tac-Toe game UI and logic
-│   ├── index.html
-│   ├── styles.css
-│   └── script.js
+├── sw.js               # Service worker (offline shell & WASM caching)
+├── pwa.js              # Offline engine caching & SW helper
+├── theme.js            # Dark/light UI & board theme manager
+├── clock.js            # Shared match clock & increment timer
+├── board-drag.js       # Unified mouse/touch pointer drag helper
+├── board-nav.js        # Shared move navigation keyboard/button helper
+├── glicko2.js          # Lichess-style Glicko-2 rating engine
+├── storage.js          # Local stats, ratings, history & backup storage
+├── replay.js           # Replay timeline builders & PGN/PDN/SFEN/SGF exports
+├── history-ui.js       # Hub stats/history modal & inline replay UI
+├── manifest.webmanifest
+├── robots.txt
+├── sitemap.xml
+├── icons/              # App icons & maskable/touch variants
+├── arimaa/             # Arimaa UI, engine, worker & bot_sharp WASM
+├── chess/              # Chess UI, engine & Stockfish 19 Lite WASM
+├── draughts/           # Draughts 10×10 UI, engine, worker & Scan 3.1 WASM
+├── tic-tac-toe/        # Tic-Tac-Toe UI and Minimax AI
 ├── othello/            # Othello game UI and engine
 ├── connect-four/       # Connect Four game UI and bitboard solver
 ├── shogi/              # Shogi game UI and engine
 ├── go/                 # Go (9x9 & 13x13) game UI and MCTS engine
+├── tests/              # Zero-dependency Node unit & Chrome E2E tests
 ├── LICENSE
 └── README.md
 ```

@@ -202,7 +202,7 @@
       injectHeaderControls();
     }
     root.addEventListener("storage", (e) => {
-      if (e.key === UI_THEME_KEY || e.key === BOARD_THEME_KEY) {
+      if (!e.key || e.key === UI_THEME_KEY || e.key === BOARD_THEME_KEY) {
         applyThemes();
       }
     });

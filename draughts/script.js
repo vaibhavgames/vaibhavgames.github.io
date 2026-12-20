@@ -23,6 +23,15 @@
     return "4";
   }
 
+  function escapeHtml(text) {
+    return String(text ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
   const initialPrefs = Storage
     ? Storage.getPreferences(GAME_ID)
     : { variant: "international", mode: "ai", difficulty: "4", humanColor: "w", soundEnabled: true };
@@ -511,6 +520,7 @@
 
   function handleTimeOut(loserColor) {
     if (state.replay || state.game.status !== "playing") return;
+    if (resignConfirm) resignConfirm.reset();
     cancelPendingAi();
     state.isAiThinking = false;
     clearSelection();
@@ -649,10 +659,10 @@
       for (let i = 0; i < moves.length; i += 2) {
         const moveNum = Math.floor(i / 2) + 1;
         const m1 = moves[i]
-          ? `<button type="button" class="replay-move-btn${activeIdx === i + 1 ? " active" : ""}" data-replay-ply="${i + 1}">${moves[i]}</button>`
+          ? `<button type="button" class="replay-move-btn${activeIdx === i + 1 ? " active" : ""}" data-replay-ply="${i + 1}">${escapeHtml(moves[i])}</button>`
           : `<span class="move-san"></span>`;
         const m2 = moves[i + 1]
-          ? `<button type="button" class="replay-move-btn${activeIdx === i + 2 ? " active" : ""}" data-replay-ply="${i + 2}">${moves[i + 1]}</button>`
+          ? `<button type="button" class="replay-move-btn${activeIdx === i + 2 ? " active" : ""}" data-replay-ply="${i + 2}">${escapeHtml(moves[i + 1])}</button>`
           : `<span class="move-san"></span>`;
         rows.push(`<li class="move-row"><span class="move-num">${moveNum}.</span>${m1}${m2}</li>`);
       }
@@ -685,7 +695,7 @@
       const m1 = hist[i]?.notation || "";
       const m2 = hist[i + 1]?.notation || "";
       rows.push(
-        `<li class="move-row"><span class="move-num">${moveNum}.</span><span class="move-san">${m1}</span><span class="move-san">${m2}</span></li>`
+        `<li class="move-row"><span class="move-num">${moveNum}.</span><span class="move-san">${escapeHtml(m1)}</span><span class="move-san">${escapeHtml(m2)}</span></li>`
       );
     }
     moveListEl.innerHTML = rows.join("");
@@ -751,10 +761,10 @@
 
         let piece = board[sq];
         if (!r && state.jumpState) {
-          if (sq === pendingOriginSq) {
-            piece = null;
-          } else if (sq === pendingLandSq) {
+          if (sq === pendingLandSq) {
             piece = board[pendingOriginSq];
+          } else if (sq === pendingOriginSq) {
+            piece = null;
           }
         }
 
@@ -897,8 +907,7 @@
     const minUndo = state.mode === "ai" && state.humanColor !== state.game.config.firstTurn ? 2 : 1;
     const canUndo =
       !state.isAiThinking &&
-      state.game.endReason !== "resignation" &&
-      state.game.endReason !== "timeout" &&
+      state.game.status === "playing" &&
       (state.jumpState !== null || state.game.history.length >= minUndo);
     undoBtn.disabled = !canUndo;
     resignBtn.disabled = state.game.status !== "playing" || state.game.history.length === 0;
@@ -1149,6 +1158,7 @@
 
   function scheduleAiIfNeeded() {
     if (
+      state.replay ||
       state.mode !== "ai" ||
       state.game.status !== "playing" ||
       state.game.turn !== getAiColor()
@@ -1158,12 +1168,11 @@
       return;
     }
 
+    cancelPendingAi();
     state.isAiThinking = true;
     renderStatus();
     renderRuleHint();
     renderControls();
-
-    cancelPendingAi();
     const mySeq = aiSearchSeq;
     const levelKey = state.difficulty;
 
@@ -1310,7 +1319,9 @@
     const saved = Storage ? Storage.getActiveGame(GAME_ID) : null;
     if (
       saved &&
+      !saved.isFinished &&
       saved.game &&
+      saved.game.status === "playing" &&
       saved.variant === "international" &&
       Array.isArray(saved.game.board) &&
       saved.game.board.length === 100 &&
@@ -1354,7 +1365,7 @@
   }
 
   function cancelJumpOrUndo() {
-    if (state.isAiThinking || state.game.endReason === "resignation" || state.game.endReason === "timeout") return;
+    if (state.isAiThinking || state.game.status !== "playing") return;
 
     if (state.jumpState) {
       clearSelection();
@@ -1401,8 +1412,8 @@
           other.classList.toggle("active", active);
           other.setAttribute("aria-pressed", String(active));
         });
-        onChange();
         savePreferences();
+        onChange();
       });
     });
   }

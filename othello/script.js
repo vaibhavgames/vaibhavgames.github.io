@@ -157,11 +157,14 @@
   }
 
   function renderControls() {
-    const locked = game.history.length > 0 && !game.isOver;
+    const locked = Boolean(activeReplay) || (game.history.length > 0 && !game.isOver);
+    const controlsEl = document.querySelector(".controls");
+    if (controlsEl) controlsEl.classList.toggle("hidden", Boolean(activeReplay));
     modeBtns.forEach((b) => {
       const active = b.dataset.mode === mode;
       b.classList.toggle("active", active);
       b.setAttribute("aria-pressed", String(active));
+      b.disabled = Boolean(activeReplay);
     });
     diffBtns.forEach((b) => {
       const active = b.dataset.difficulty === difficulty;
@@ -182,10 +185,12 @@
       b.disabled = locked;
     });
     difficultyGroup.classList.toggle("hidden", mode !== "ai");
+    difficultyGroup.classList.toggle("is-locked", locked && mode === "ai");
     colorGroup.classList.toggle("hidden", mode !== "ai");
-    lockNoteEl.classList.toggle("hidden", !locked || mode !== "ai");
+    lockNoteEl.classList.toggle("hidden", !locked || Boolean(activeReplay));
     engineLevelBadge.textContent = `Alpha-Beta • Lvl ${difficulty}`;
-    undoBtn.disabled = Boolean(activeReplay) || game.undoStack.length === 0 || aiThinking;
+    const minUndo = mode === "ai" && humanColor === "w" ? 2 : 1;
+    undoBtn.disabled = Boolean(activeReplay) || game.isOver || aiThinking || game.undoStack.length < minUndo;
     resignBtn.disabled = Boolean(activeReplay) || game.isOver || game.history.length === 0;
     renderRatings();
   }
@@ -208,7 +213,8 @@
       const ms = s.remaining[side] ?? 0;
       el.textContent = ClockMod.formatClockMs(ms);
       el.classList.toggle("active", s.running && s.activeSide === side);
-      el.classList.toggle("low", ms > 0 && ms < 20000);
+      el.classList.toggle("low-time", ms > 0 && ms <= 30000);
+      el.classList.toggle("flagged", ms === 0 || timedOutBy === side);
     });
   }
 
@@ -409,11 +415,15 @@
   function handleAutoPassIfNeeded() {
     if (game.isOver) return false;
     if (Engine.getLegalMoves(game).length > 0) return false;
-    const passer = game.turn === "b" ? "Black" : "White";
+    const passerSide = game.turn;
+    const passer = passerSide === "b" ? "Black" : "White";
     Engine.passTurn(game, true);
     showHint(`${passer} has no legal moves — forced pass.`);
     if (game.isOver) {
+      if (matchClock) matchClock.stop();
       recordIfFinished();
+    } else if (matchClock) {
+      matchClock.onMoveComplete(passerSide, game.turn, true);
     }
     return true;
   }
@@ -426,10 +436,14 @@
     if (!rec) return;
 
     playDiscSound(rec.flips.length);
-    if (matchClock) matchClock.onMoveComplete(rec.mover, game.turn, true);
-    handleAutoPassIfNeeded();
-    if (game.isOver) recordIfFinished();
-    else persistActive();
+    if (game.isOver) {
+      if (matchClock) matchClock.stop();
+      recordIfFinished();
+    } else {
+      if (matchClock && !matchClock.onMoveComplete(rec.mover, game.turn, true)) return;
+      handleAutoPassIfNeeded();
+      if (!game.isOver) persistActive();
+    }
 
     renderAll();
     maybeScheduleAi();
@@ -456,9 +470,13 @@
         const rec = Engine.makeMove(game, move, true);
         if (rec) {
           playDiscSound(rec.flips.length);
-          if (matchClock) matchClock.onMoveComplete(rec.mover, game.turn, true);
+          if (game.isOver) {
+            if (matchClock) matchClock.stop();
+          } else if (matchClock && !matchClock.onMoveComplete(rec.mover, game.turn, true)) {
+            return;
+          }
         }
-        if (handleAutoPassIfNeeded() && !game.isOver && game.turn !== humanColor) {
+        if (!game.isOver && handleAutoPassIfNeeded() && !game.isOver && game.turn !== humanColor) {
           renderAll();
           maybeScheduleAi();
           return;
@@ -515,22 +533,34 @@
   }
 
   function handleUndo() {
-    if (activeReplay || aiThinking || game.undoStack.length === 0) return;
+    const minUndo = mode === "ai" && humanColor === "w" ? 2 : 1;
+    if (activeReplay || aiThinking || game.isOver || game.undoStack.length < minUndo) return;
     if (resignConfirm) resignConfirm.reset();
     showHint("");
     if (mode === "ai") {
       Engine.undoMove(game);
-      while (game.undoStack.length > 0 && game.turn !== humanColor) {
+      while (
+        game.undoStack.length > 0 &&
+        (game.turn !== humanColor || Engine.getLegalMoves(game).length === 0)
+      ) {
         Engine.undoMove(game);
       }
     } else {
       Engine.undoMove(game);
+      while (game.undoStack.length > 0 && Engine.getLegalMoves(game).length === 0) {
+        Engine.undoMove(game);
+      }
+    }
+    if (matchClock && matchClock.isEnabled()) {
+      if (game.history.length === 0) matchClock.setPreset(timeControl);
+      else matchClock.resumeTurn(game.turn);
     }
     gameRecorded = false;
     resignedBy = null;
     timedOutBy = null;
     persistActive();
     renderAll();
+    maybeScheduleAi();
   }
 
   function exitReplay() {
