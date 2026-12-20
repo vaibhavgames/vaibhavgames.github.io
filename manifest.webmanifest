@@ -1,13 +1,13 @@
 {
   "id": "./",
   "name": "Vaibhav Games",
-  "short_name": "Games",
-  "description": "Classic strategy board games: Arimaa, Chess, Draughts, and Tic-Tac-Toe. Challenge the AI or play locally with a friend.",
+  "short_name": "vaibhavgames",
+  "description": "Offline Lichess-style board games arcade: Chess (Stockfish 19), Arimaa (bot_sharp), Draughts (Scan 3.1), and Tic-Tac-Toe.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#0f172a",
-  "theme_color": "#0f172a",
+  "background_color": "#161512",
+  "theme_color": "#161512",
   "orientation": "any",
   "categories": ["games", "entertainment"],
   "icons": [

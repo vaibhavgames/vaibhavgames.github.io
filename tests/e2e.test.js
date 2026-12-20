@@ -456,7 +456,7 @@ test("Browser E2E: Hub lazy-loading, global sound sync, WASM AIs, clocks, Arimaa
     await browser.goto(`${srv.baseUrl}/`);
     const swInfo = await browser.evaluate(`(async () => {
       const reg = await navigator.serviceWorker.ready;
-      const cache = await caches.open("vaibhav-games-v13");
+      const cache = await caches.open("vaibhav-games-v14");
       const chessEngineResp = await cache.match(new URL("chess/engine.js", location.href).href);
       const chessEngineText = chessEngineResp ? await chessEngineResp.text() : "";
       return {
@@ -464,7 +464,7 @@ test("Browser E2E: Hub lazy-loading, global sound sync, WASM AIs, clocks, Arimaa
         hasPieceNames: chessEngineText.includes("PIECE_NAMES"),
       };
     })()`);
-    assert.equal(swInfo.hasActive, true, "Service Worker vaibhav-games-v13 should activate cleanly");
+    assert.equal(swInfo.hasActive, true, "Service Worker vaibhav-games-v14 should activate cleanly");
     assert.equal(swInfo.hasPieceNames, true, "Precached chess/engine.js should match current deploy");
 
     // Populate Stockfish into engine cache via Download Offline AI or Chess visit, then verify cache-first reload.

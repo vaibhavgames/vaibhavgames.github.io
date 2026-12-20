@@ -1100,7 +1100,7 @@
               <p>Saved locally on this device — resume active games anytime or inspect past moves.</p>
             </div>
             <div class="hub-data-actions">
-              <button type="button" class="btn btn-secondary btn-sm" id="hub-sound-btn" aria-pressed="${String(soundOn)}" title="${soundOn ? "Mute sound across all games" : "Unmute sound across all games"}">${soundOn ? "🔊 Sound On" : "🔇 Sound Off"}</button>
+              <button type="button" class="btn btn-secondary btn-sm" id="hub-sound-btn" aria-pressed="${String(soundOn)}" title="${soundOn ? "Mute sound across all games" : "Unmute sound across all games"}">${soundOn ? "Sound: On" : "Sound: Off"}</button>
               ${
                 offlineStatus.supported
                   ? `<button type="button" class="btn btn-secondary btn-sm" id="hub-offline-btn" ${

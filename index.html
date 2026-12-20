@@ -1,120 +1,280 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark" data-board-theme="brown">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#0f172a">
+  <meta name="theme-color" content="#161512">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="Games">
-  <title>Vaibhav Games | Browser Arcade</title>
-  <meta name="description" content="Play classic strategy board games in your browser: Arimaa (bot_sharp), Chess (Stockfish 19), 8x8 &amp; 10x10 Draughts (Marcher NNUE &amp; Scan 3.1), and Tic-Tac-Toe. Local 2-player &amp; offline PWA.">
+  <meta name="apple-mobile-web-app-title" content="vaibhavgames">
+  <title>vaibhavgames • Offline Chess &amp; Strategy Games</title>
+  <meta name="description" content="Free offline-first Lichess-style strategy arcade: play Chess (Stockfish 19), Arimaa (bot_sharp), 10x10 Draughts (Scan 3.1), and Tic-Tac-Toe locally in your browser.">
   <link rel="canonical" href="https://vaibhavgames.github.io/">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Vaibhav Games">
-  <meta property="og:title" content="Vaibhav Games | Classic Browser Strategy Arcade">
-  <meta property="og:description" content="Play Arimaa, Chess, Draughts, and Tic-Tac-Toe against WebAssembly AI engines or locally with a friend directly in your browser.">
+  <meta property="og:title" content="vaibhavgames • Offline Chess &amp; Strategy Games">
+  <meta property="og:description" content="Play Chess (Stockfish 19), Arimaa (bot_sharp), Draughts (Scan 3.1), and Tic-Tac-Toe offline against WebAssembly AI or locally with a friend.">
   <meta property="og:url" content="https://vaibhavgames.github.io/">
   <meta property="og:image" content="https://vaibhavgames.github.io/icons/icon-512.png">
   <meta name="twitter:card" content="summary">
-  <meta name="twitter:title" content="Vaibhav Games | Classic Browser Strategy Arcade">
-  <meta name="twitter:description" content="Play Arimaa, Chess, Draughts, and Tic-Tac-Toe against WebAssembly AI engines or locally with a friend.">
+  <meta name="twitter:title" content="vaibhavgames • Offline Chess &amp; Strategy Games">
+  <meta name="twitter:description" content="Offline-first Chess with Stockfish 19, Arimaa, Draughts, and Tic-Tac-Toe.">
   <meta name="twitter:image" content="https://vaibhavgames.github.io/icons/icon-512.png">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" type="image/svg+xml" href="icons/icon.svg">
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
   <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
+  <script src="theme.js"></script>
   <link rel="stylesheet" href="site.css">
   <script src="pwa.js" defer></script>
   <script src="storage.js" defer></script>
   <script src="history-ui.js" defer></script>
   <style>
-    .hub {
+    .hub-shell {
       width: 100%;
-      max-width: 980px;
+      max-width: 1280px;
       display: flex;
       flex-direction: column;
-      gap: 20px;
+      gap: 18px;
     }
 
-    .hero {
-      text-align: center;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 8px;
-    }
-
-    .hero-badge {
-      font-size: 0.74rem;
-      font-weight: 700;
-      letter-spacing: 0.1em;
-      text-transform: uppercase;
-      color: var(--accent);
-      background: rgba(56, 189, 248, 0.12);
-      border: 1px solid rgba(56, 189, 248, 0.28);
-      padding: 4px 11px;
-      border-radius: 999px;
-    }
-
-    .hero h1 {
-      margin: 0;
-      font-size: clamp(1.9rem, 4.4vw, 2.65rem);
-      font-weight: 800;
-      letter-spacing: -0.03em;
-    }
-
-    .hero p {
-      margin: 0;
-      max-width: 600px;
-      color: var(--text-muted);
-      font-size: 0.98rem;
-      line-height: 1.5;
-    }
-
-    .games-grid {
+    /* Authentic Lichess 3-column lobby */
+    .lobby-layout {
       display: grid;
-      grid-template-columns: 1fr;
-      gap: 16px;
+      grid-template-columns: 248px minmax(0, 1fr) 268px;
+      gap: 18px;
+      align-items: start;
     }
 
-    @media (min-width: 640px) {
-      .games-grid {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-      }
-    }
-
-    .game-card {
-      background: rgba(30, 41, 59, 0.85);
-      border: 1px solid var(--border);
-      border-radius: 20px;
-      padding: 20px;
+    /* Left Rail */
+    .lobby-side {
       display: flex;
       flex-direction: column;
       gap: 12px;
-      box-shadow: 0 20px 50px rgba(2, 6, 23, 0.45);
-      transition: transform var(--transition), border-color var(--transition), box-shadow var(--transition);
+    }
+
+    .lobby-box {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 12px 14px;
+      box-shadow: var(--shadow-card);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .lobby-box-title {
+      margin: 0;
+      font-size: 0.72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.07em;
+      color: var(--text-muted);
+      padding-bottom: 6px;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .lobby-headline {
+      margin: 0;
+      font-size: 1.05rem;
+      font-weight: 600;
+      color: var(--text-strong);
+      line-height: 1.3;
+    }
+
+    .lobby-copy {
+      margin: 0;
+      font-size: 0.82rem;
+      color: var(--text);
+      line-height: 1.45;
+    }
+
+    .engine-list {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-size: 0.8rem;
+    }
+
+    .engine-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 5px 8px;
+      background: var(--surface-deep);
+      border: 1px solid var(--border-subtle);
+      border-radius: 2px;
+    }
+
+    .engine-item strong {
+      font-weight: 600;
+      color: var(--text-strong);
+    }
+
+    .engine-item span {
+      font-size: 0.72rem;
+      color: var(--text-muted);
+      white-space: nowrap;
+    }
+
+    /* Center Quick Pairing Area (Lichess lpools) */
+    .lobby-center {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      min-width: 0;
+    }
+
+    .lobby-app {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow-card);
+      overflow: hidden;
+    }
+
+    .lobby-tabs {
+      display: flex;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface-deep);
+    }
+
+    .lobby-tab {
+      border: none;
+      border-bottom: 2px solid transparent;
+      background: transparent;
+      color: var(--text-muted);
+      font-family: inherit;
+      font-size: 0.84rem;
+      font-weight: 600;
+      padding: 11px 16px;
+      cursor: pointer;
+      transition: color var(--transition), background var(--transition);
+    }
+
+    .lobby-tab:hover {
+      color: var(--text-strong);
+      background: var(--surface-elevated);
+    }
+
+    .lobby-tab.active {
+      color: var(--text-strong);
+      background: var(--surface);
+      border-bottom-color: var(--accent);
+    }
+
+    .lobby-pools {
+      padding: 16px;
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    .pool-tile {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      min-height: 98px;
+      padding: 14px 10px;
+      text-decoration: none;
+      background: var(--surface-elevated);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      color: var(--text-strong);
+      transition: background var(--transition), border-color var(--transition), color var(--transition);
+    }
+
+    .pool-tile:hover {
+      background: rgba(191, 129, 29, 0.16);
+      border-color: var(--amber);
+      color: var(--text-strong);
+    }
+
+    .pool-tile.accent-green:hover {
+      background: var(--green-soft);
+      border-color: var(--green);
+    }
+
+    .pool-tile.accent-blue:hover {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+    }
+
+    .pool-clock {
+      font-size: 1.55rem;
+      font-weight: 400;
+      letter-spacing: -0.02em;
+      line-height: 1.1;
+      font-variant-numeric: tabular-nums;
+      color: var(--text-strong);
+    }
+
+    .pool-perf {
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: var(--text-muted);
+    }
+
+    .pool-tile:hover .pool-perf {
+      color: var(--text-strong);
+    }
+
+    .pool-sub {
+      font-size: 0.7rem;
+      color: var(--text-dim);
+    }
+
+    /* Strategy Games Grid inside Lobby */
+    .games-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    .game-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px;
+      box-shadow: var(--shadow-card);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      transition: border-color var(--transition), background var(--transition);
     }
 
     .game-card:hover {
-      transform: translateY(-3px);
-      border-color: rgba(56, 189, 248, 0.45);
-      box-shadow: 0 24px 60px rgba(2, 6, 23, 0.65);
+      border-color: var(--accent);
+      background: var(--surface-elevated);
     }
 
     .game-card-top {
       display: flex;
-      align-items: flex-start;
+      align-items: center;
       justify-content: space-between;
-      gap: 12px;
+      gap: 10px;
+    }
+
+    .game-card-id {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
     }
 
     .game-icon {
-      width: 48px;
-      height: 48px;
-      border-radius: 14px;
-      background: rgba(15, 23, 42, 0.72);
+      width: 38px;
+      height: 38px;
+      border-radius: var(--radius);
+      background: var(--surface-deep);
       border: 1px solid var(--border);
       display: grid;
       place-items: center;
@@ -122,40 +282,178 @@
     }
 
     .game-icon svg {
-      width: 28px;
-      height: 28px;
+      width: 24px;
+      height: 24px;
       display: block;
     }
 
     .game-card h2 {
       margin: 0;
-      font-size: 1.3rem;
-      font-weight: 800;
-      letter-spacing: -0.02em;
+      font-size: 1rem;
+      font-weight: 700;
+      color: var(--text-strong);
     }
 
     .game-card p {
       margin: 0;
-      color: var(--text-muted);
-      font-size: 0.92rem;
-      line-height: 1.48;
+      color: var(--text);
+      font-size: 0.82rem;
+      line-height: 1.42;
       flex: 1;
     }
 
     .game-tags {
       display: flex;
       flex-wrap: wrap;
-      gap: 6px;
+      gap: 4px;
     }
 
     .tag {
-      font-size: 0.75rem;
+      font-size: 0.68rem;
       font-weight: 600;
       color: var(--text-muted);
-      background: rgba(15, 23, 42, 0.6);
+      background: var(--surface-deep);
+      border: 1px solid var(--border-subtle);
+      padding: 2px 6px;
+      border-radius: 2px;
+    }
+
+    .game-card .btn {
+      width: 100%;
+      margin-top: 2px;
+    }
+
+    /* Right Rail — Iconic Lichess Stacked Buttons */
+    .lobby-buttons {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .lobby-btn {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      width: 100%;
+      padding: 13px 16px;
+      text-decoration: none;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      font-size: 0.86rem;
+      font-weight: 600;
+      color: var(--text-strong);
+      background: var(--surface);
       border: 1px solid var(--border);
-      padding: 4px 9px;
-      border-radius: 999px;
+      border-radius: var(--radius);
+      box-shadow: var(--shadow-card);
+      transition: background var(--transition), border-color var(--transition), color var(--transition);
+    }
+
+    .lobby-btn:hover {
+      background: var(--surface-hover);
+      border-color: var(--text-dim);
+      color: var(--text-strong);
+    }
+
+    .lobby-btn.lobby-btn-primary {
+      background: var(--green);
+      border-color: var(--green);
+      color: #ffffff;
+    }
+
+    .lobby-btn.lobby-btn-primary:hover {
+      background: var(--green-hover);
+      border-color: var(--green-hover);
+    }
+
+    .lobby-mini-board-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .lobby-preview-board {
+      width: 100%;
+      aspect-ratio: 1 / 1;
+      display: grid;
+      grid-template-columns: repeat(8, 1fr);
+      grid-template-rows: repeat(8, 1fr);
+      border: 1px solid var(--border);
+      border-radius: 2px;
+      overflow: hidden;
+      background: var(--board-dark);
+    }
+
+    .lobby-preview-sq {
+      background: var(--board-light);
+    }
+
+    .lobby-preview-sq.dark {
+      background: var(--board-dark);
+    }
+
+    .lobby-preview-sq.hi {
+      box-shadow: inset 0 0 0 100px var(--board-last-move);
+    }
+
+    .lobby-preview-caption {
+      font-size: 0.76rem;
+      color: var(--text-muted);
+      text-align: center;
+    }
+
+    @media (max-width: 1080px) {
+      .lobby-layout {
+        grid-template-columns: minmax(0, 1fr) 248px;
+      }
+
+      .lobby-side {
+        grid-column: 1 / -1;
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    @media (max-width: 780px) {
+      .lobby-layout {
+        grid-template-columns: 1fr;
+      }
+
+      .lobby-side {
+        grid-template-columns: 1fr;
+      }
+
+      .lobby-buttons {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+
+      .lobby-btn-primary {
+        grid-column: 1 / -1;
+      }
+    }
+
+    @media (max-width: 600px) {
+      .lobby-pools {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        padding: 10px;
+        gap: 8px;
+      }
+
+      .pool-tile {
+        min-height: 78px;
+        padding: 10px 6px;
+      }
+
+      .pool-clock {
+        font-size: 1.3rem;
+      }
+
+      .games-grid {
+        grid-template-columns: 1fr;
+      }
     }
   </style>
 </head>
@@ -163,13 +461,16 @@
   <nav class="site-nav" aria-label="Main navigation">
     <div class="site-nav-inner">
       <a class="site-brand" href="./">
-        <span class="site-brand-dot" aria-hidden="true"></span>
-        <span>Vaibhav Games</span>
+        <svg class="site-brand-logo" viewBox="0 0 50 50" fill="none" aria-hidden="true">
+          <path d="M38.95 45H12.5c0-6.2 1.7-12.5 5.4-17.4-2.1 1.4-4.7 2.2-6.8 1.4-1.4-.5-2.6-2-2.2-3.9.4-1.8 2.4-2.8 3.9-4.1 3.7-3.3 5.2-8.2 5.4-12.8 0-.4.2-.8.5-1 .4-.2.8-.2 1.1 0 1.4.8 3.1 1.1 4.8.7 1.3-.3 2.5-.9 3.6-1.7.3-.2.8-.3 1.1-.1.4.2.6.5.6.9-.1 1.3.2 2.5.8 3.6 7.5 2.4 12.2 9.4 12.2 17.5 0 6.2-1.8 12-4 16.9Z" fill="currentColor"/>
+          <circle cx="17.8" cy="16.8" r="1.5" fill="var(--bg)"/>
+        </svg>
+        <span class="site-brand-name">vaibhav<span class="site-brand-tld">.games</span></span>
       </a>
       <div class="site-links">
-        <a class="nav-link active" href="./" aria-current="page">Home</a>
-        <a class="nav-link" href="arimaa/">Arimaa</a>
+        <a class="nav-link active" href="./" aria-current="page">Play</a>
         <a class="nav-link" href="chess/">Chess</a>
+        <a class="nav-link" href="arimaa/">Arimaa</a>
         <a class="nav-link" href="draughts/">Draughts</a>
         <a class="nav-link" href="tic-tac-toe/">Tic-Tac-Toe</a>
       </div>
@@ -177,108 +478,192 @@
   </nav>
 
   <main class="page-main">
-    <section class="hub" aria-label="Available games">
-      <header class="hero">
-        <span class="hero-badge">Classic Strategy Arcade</span>
-        <h1>Play Classic Board Games</h1>
-        <p>Challenge the built-in AI or play locally with a friend directly in your browser.</p>
-      </header>
+    <div class="hub-shell">
+      <div class="lobby-layout">
+        <!-- Left Rail: Offline status & engines -->
+        <aside class="lobby-side" aria-label="Offline status and engines">
+          <section class="lobby-box">
+            <h2 class="lobby-box-title">Offline Arcade</h2>
+            <p class="lobby-headline">Lichess-style strategy games, 100% offline.</p>
+            <p class="lobby-copy">Zero ads, zero tracking, no accounts needed. All AI engines execute locally in WebAssembly on your device.</p>
+            <span class="offline-dot">Local browser storage &amp; PWA ready</span>
+          </section>
 
-      <div class="games-grid">
-        <article class="game-card">
-          <div class="game-card-top">
-            <div class="game-icon" aria-hidden="true">
-              <svg viewBox="0 0 32 32" fill="none">
-                <path d="M8 9c-3 0-5 3-5 6.5S5 21 7.5 21c1 0 1.5-.5 1.5-1.5V12c0-1.5-.2-3-1-3zm16 0c-.8 0-1 1.5-1 3v7.5c0 1 .5 1.5 1.5 1.5C27 21 29 19 29 15.5S27 9 24 9z" fill="#f59e0b"/>
-                <path d="M10 10c0-3 2.5-5 6-5s6 2 6 5v7c0 2.5-1.5 4.5-3.5 5.2v4.3c0 1.6-1.2 2.5-2.5 2.5-1.5 0-2.5-1-2.5-2.5 0-.8.5-1.2 1.1-1.2s.9.4.9.9c0 .4.2.7.5.7s.5-.3.5-.8v-3.9C11.5 21.5 10 19.5 10 17v-7z" fill="#fde68a" stroke="#f59e0b" stroke-width="1.2"/>
-              </svg>
-            </div>
-            <div class="card-saved-meta hidden" id="card-stats-arimaa"></div>
-          </div>
-          <h2>Arimaa</h2>
-          <p>4-step tactical strategy on an 8×8 trap board. Push, pull, freeze opponents, and challenge the world-champion <code>bot_sharp</code> AI across <span class="nowrap">8 levels.</span></p>
-          <div class="game-tags">
-            <span class="tag">bot_sharp <span class="nowrap">(Lvl 1–8)</span></span>
-            <span class="tag">2 Players</span>
-            <span class="tag">Push &amp; Pull</span>
-          </div>
-          <a class="btn btn-primary" id="card-cta-arimaa" href="arimaa/">Play Arimaa</a>
-        </article>
+          <section class="lobby-box">
+            <h2 class="lobby-box-title">Bundled Engines</h2>
+            <ul class="engine-list">
+              <li class="engine-item"><strong>Stockfish 19</strong><span>Chess • Lvl 1–8</span></li>
+              <li class="engine-item"><strong>bot_sharp</strong><span>Arimaa • Lvl 1–8</span></li>
+              <li class="engine-item"><strong>Scan 3.1</strong><span>Draughts • Lvl 1–8</span></li>
+              <li class="engine-item"><strong>Minimax</strong><span>Tic-Tac-Toe</span></li>
+            </ul>
+          </section>
+        </aside>
 
-        <article class="game-card">
-          <div class="game-card-top">
-            <div class="game-icon" aria-hidden="true">
-              <svg viewBox="0 0 45 45" fill="none">
-                <path d="M22 10c10.5 1 16.5 8 16 29H15c0-9 10-6.5 8-21" fill="#f8fafc" stroke="#38bdf8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
-                <path d="M24 18c.38 2.91-5.55 7.37-8 9-3 2-2.82 4.34-5 4-1.042-.94 1.41-3.04 0-3-1 0 .19 1.23-1 2-1 0-4.003 1-4-4 0-2 6-12 6-12s1.89-1.9 2-3.5c-.73-.994-.5-2-.5-3 1-1 3 2.5 3 2.5h2s.78-1.992 2.5-3c1 0 1 3 1 3" fill="#e2e8f0" stroke="#38bdf8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
-                <circle cx="15" cy="15.5" r="1.2" fill="#0f172a"/>
-              </svg>
+        <!-- Center: Quick Pairing Grid + Games -->
+        <section class="lobby-center" aria-label="Quick pairing and games">
+          <div class="lobby-app">
+            <div class="lobby-tabs" role="tablist" aria-label="Lobby views">
+              <button type="button" class="lobby-tab active" role="tab" aria-selected="true" id="tab-quick-pairing">Quick pairing</button>
+              <a class="lobby-tab" href="chess/?mode=ai&amp;level=8" style="text-decoration:none;">Stockfish Max</a>
+              <a class="lobby-tab" href="#arcade-stats-hub" style="text-decoration:none;">Recent games</a>
             </div>
-            <div class="card-saved-meta hidden" id="card-stats-chess"></div>
+            <div class="lobby-pools" aria-label="Chess quick pairing time controls">
+              <a class="pool-tile" href="chess/?mode=ai&amp;clock=3%2B2&amp;level=4">
+                <span class="pool-clock">3+2</span>
+                <span class="pool-perf">Blitz</span>
+                <span class="pool-sub">vs Stockfish Lvl 4</span>
+              </a>
+              <a class="pool-tile" href="chess/?mode=ai&amp;clock=5%2B0&amp;level=4">
+                <span class="pool-clock">5+0</span>
+                <span class="pool-perf">Blitz</span>
+                <span class="pool-sub">vs Stockfish Lvl 4</span>
+              </a>
+              <a class="pool-tile accent-green" href="chess/?mode=ai&amp;clock=10%2B5&amp;level=5">
+                <span class="pool-clock">10+5</span>
+                <span class="pool-perf">Rapid</span>
+                <span class="pool-sub">vs Stockfish Lvl 5</span>
+              </a>
+              <a class="pool-tile accent-blue" href="chess/?mode=ai&amp;clock=off&amp;level=4">
+                <span class="pool-clock">∞</span>
+                <span class="pool-perf">Untimed</span>
+                <span class="pool-sub">vs Stockfish Lvl 4</span>
+              </a>
+              <a class="pool-tile accent-blue" href="chess/?mode=ai&amp;clock=off&amp;level=8">
+                <span class="pool-clock">Lvl 8</span>
+                <span class="pool-perf">Grandmaster</span>
+                <span class="pool-sub">Stockfish 19 Max</span>
+              </a>
+              <a class="pool-tile accent-green" href="chess/?mode=pvp&amp;clock=10%2B5">
+                <span class="pool-clock">OTB</span>
+                <span class="pool-perf">2 Players</span>
+                <span class="pool-sub">10+5 Over the Board</span>
+              </a>
+            </div>
           </div>
-          <h2>Chess</h2>
-          <p>Full standard chess with legal move hints, castling, en passant, pawn promotion, move history, undo, and Stockfish 19 AI <span class="nowrap">(Levels 1–8).</span></p>
-          <div class="game-tags">
-            <span class="tag">Stockfish 19 <span class="nowrap">(Lvl 1–8)</span></span>
-            <span class="tag">2 Players</span>
-            <span class="tag">Full Rules</span>
-          </div>
-          <a class="btn btn-primary" id="card-cta-chess" href="chess/">Play Chess</a>
-        </article>
 
-        <article class="game-card">
-          <div class="game-card-top">
-            <div class="game-icon" aria-hidden="true">
-              <svg viewBox="0 0 45 45" fill="none">
-                <circle cx="22.5" cy="22.5" r="16.5" fill="#e2e8f0" stroke="#94a3b8" stroke-width="2"/>
-                <circle cx="22.5" cy="22.5" r="12" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.4"/>
-                <path d="M13.5 27.5h18l1.8-9-5.2 3.8L22.5 14l-5.6 8.3-5.2-3.8 1.8 9z" fill="#fbbf24" stroke="#78350f" stroke-width="1.4" stroke-linejoin="round"/>
-                <rect x="13.5" y="28.5" width="18" height="2.6" rx="1.2" fill="#f59e0b" stroke="#78350f" stroke-width="1.1"/>
-              </svg>
-            </div>
-            <div class="card-saved-meta hidden" id="card-stats-draughts"></div>
-          </div>
-          <h2>Draughts</h2>
-          <p>International (10×10) draughts powered by the Scan 3.1 WebAssembly engine across <span class="nowrap">Levels 1–8.</span></p>
-          <div class="game-tags">
-            <span class="tag">10×10</span>
-            <span class="tag">Scan 3.1 <span class="nowrap">(Lvl 1–8)</span></span>
-            <span class="tag">2 Players</span>
-          </div>
-          <a class="btn btn-primary" id="card-cta-draughts" href="draughts/">Play Draughts</a>
-        </article>
+          <div class="games-grid" aria-label="Available games">
+            <article class="game-card">
+              <div class="game-card-top">
+                <div class="game-card-id">
+                  <div class="game-icon" aria-hidden="true">
+                    <svg viewBox="0 0 45 45" fill="none">
+                      <path d="M22 10c10.5 1 16.5 8 16 29H15c0-9 10-6.5 8-21" fill="#e6e3df" stroke="#161512" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+                      <path d="M24 18c.38 2.91-5.55 7.37-8 9-3 2-2.82 4.34-5 4-1.042-.94 1.41-3.04 0-3-1 0 .19 1.23-1 2-1 0-4.003 1-4-4 0-2 6-12 6-12s1.89-1.9 2-3.5c-.73-.994-.5-2-.5-3 1-1 3 2.5 3 2.5h2s.78-1.992 2.5-3c1 0 1 3 1 3" fill="#e6e3df" stroke="#161512" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+                      <circle cx="15" cy="15.5" r="1.2" fill="#161512"/>
+                    </svg>
+                  </div>
+                  <h2>Chess</h2>
+                </div>
+                <div class="card-saved-meta hidden" id="card-stats-chess"></div>
+              </div>
+              <p>Standard 8×8 chess with Stockfish 19 NNUE AI (Levels 1–8), match clocks, FEN/PGN export, and step-by-step replay.</p>
+              <div class="game-tags">
+                <span class="tag">Stockfish 19</span>
+                <span class="tag">2 Players</span>
+                <span class="tag">Clocks</span>
+              </div>
+              <a class="btn btn-primary" id="card-cta-chess" href="chess/">Play Chess</a>
+            </article>
 
-        <article class="game-card">
-          <div class="game-card-top">
-            <div class="game-icon" aria-hidden="true">
-              <svg viewBox="0 0 32 32" fill="none">
-                <path d="M5 10l9 9M14 10l-9 9" stroke="#38bdf8" stroke-width="3.2" stroke-linecap="round"/>
-                <circle cx="23" cy="14.5" r="5" stroke="#fb7185" stroke-width="3.2"/>
-              </svg>
+            <article class="game-card">
+              <div class="game-card-top">
+                <div class="game-card-id">
+                  <div class="game-icon" aria-hidden="true">
+                    <svg viewBox="0 0 32 32" fill="none">
+                      <path d="M8 9c-3 0-5 3-5 6.5S5 21 7.5 21c1 0 1.5-.5 1.5-1.5V12c0-1.5-.2-3-1-3zm16 0c-.8 0-1 1.5-1 3v7.5c0 1 .5 1.5 1.5 1.5C27 21 29 19 29 15.5S27 9 24 9z" fill="#d59120"/>
+                      <path d="M10 10c0-3 2.5-5 6-5s6 2 6 5v7c0 2.5-1.5 4.5-3.5 5.2v4.3c0 1.6-1.2 2.5-2.5 2.5-1.5 0-2.5-1-2.5-2.5 0-.8.5-1.2 1.1-1.2s.9.4.9.9c0 .4.2.7.5.7s.5-.3.5-.8v-3.9C11.5 21.5 10 19.5 10 17v-7z" fill="#f0d9b5" stroke="#bf811d" stroke-width="1.2"/>
+                    </svg>
+                  </div>
+                  <h2>Arimaa</h2>
+                </div>
+                <div class="card-saved-meta hidden" id="card-stats-arimaa"></div>
+              </div>
+              <p>4-step tactical strategy on an 8×8 trap board. Push, pull, freeze opponents, and challenge <code>bot_sharp</code> across <span class="nowrap">8 levels.</span></p>
+              <div class="game-tags">
+                <span class="tag">bot_sharp</span>
+                <span class="tag">2 Players</span>
+                <span class="tag">Push &amp; Pull</span>
+              </div>
+              <a class="btn btn-secondary" id="card-cta-arimaa" href="arimaa/">Play Arimaa</a>
+            </article>
+
+            <article class="game-card">
+              <div class="game-card-top">
+                <div class="game-card-id">
+                  <div class="game-icon" aria-hidden="true">
+                    <svg viewBox="0 0 45 45" fill="none">
+                      <circle cx="22.5" cy="22.5" r="16.5" fill="#e6e3df" stroke="#5c5954" stroke-width="2"/>
+                      <circle cx="22.5" cy="22.5" r="12" fill="#f5f3f0" stroke="#b5b1aa" stroke-width="1.4"/>
+                      <path d="M13.5 27.5h18l1.8-9-5.2 3.8L22.5 14l-5.6 8.3-5.2-3.8 1.8 9z" fill="#d59120" stroke="#5e3a06" stroke-width="1.3" stroke-linejoin="round"/>
+                      <rect x="13.5" y="28.5" width="18" height="2.6" rx="1" fill="#bf811d" stroke="#5e3a06" stroke-width="1"/>
+                    </svg>
+                  </div>
+                  <h2>Draughts</h2>
+                </div>
+                <div class="card-saved-meta hidden" id="card-stats-draughts"></div>
+              </div>
+              <p>International 10×10 draughts powered by the Scan 3.1 WebAssembly engine (Levels 1–8) with PDN export.</p>
+              <div class="game-tags">
+                <span class="tag">10×10</span>
+                <span class="tag">Scan 3.1</span>
+                <span class="tag">Clocks</span>
+              </div>
+              <a class="btn btn-secondary" id="card-cta-draughts" href="draughts/">Play Draughts</a>
+            </article>
+
+            <article class="game-card">
+              <div class="game-card-top">
+                <div class="game-card-id">
+                  <div class="game-icon" aria-hidden="true">
+                    <svg viewBox="0 0 32 32" fill="none">
+                      <path d="M5 10l9 9M14 10l-9 9" stroke="#3692e7" stroke-width="3.2" stroke-linecap="round"/>
+                      <circle cx="23" cy="14.5" r="5" stroke="#c33" stroke-width="3.2"/>
+                    </svg>
+                  </div>
+                  <h2>Tic-Tac-Toe</h2>
+                </div>
+                <div class="card-saved-meta hidden" id="card-stats-tic-tac-toe"></div>
+              </div>
+              <p>Fast 3×3 strategy with 8-level Minimax AI (up to Unbeatable optimal play), live scoreboard, and move replay.</p>
+              <div class="game-tags">
+                <span class="tag">Minimax</span>
+                <span class="tag">2 Players</span>
+                <span class="tag">Scoreboard</span>
+              </div>
+              <a class="btn btn-secondary" id="card-cta-tic-tac-toe" href="tic-tac-toe/">Play Tic-Tac-Toe</a>
+            </article>
+          </div>
+        </section>
+
+        <!-- Right Rail: Iconic Lichess Action Stack -->
+        <aside class="lobby-buttons" aria-label="Quick actions">
+          <a class="lobby-btn lobby-btn-primary" href="chess/?mode=ai">Play with the computer</a>
+          <a class="lobby-btn" href="chess/?mode=pvp">Over the board</a>
+          <a class="lobby-btn" href="arimaa/">Play Arimaa</a>
+          <a class="lobby-btn" href="draughts/">Play Draughts</a>
+          <a class="lobby-btn" href="tic-tac-toe/">Tic-Tac-Toe</a>
+
+          <div class="lobby-box" style="margin-top: 6px;">
+            <h2 class="lobby-box-title">Board Preview</h2>
+            <div class="lobby-mini-board-wrap">
+              <div class="lobby-preview-board" id="lobby-preview-board" aria-hidden="true"></div>
+              <span class="lobby-preview-caption">Change UI &amp; board theme from the top-right gear menu.</span>
             </div>
-            <div class="card-saved-meta hidden" id="card-stats-tic-tac-toe"></div>
           </div>
-          <h2>Tic-Tac-Toe</h2>
-          <p>Fast, responsive 3×3 strategy with 8-level Minimax AI (up to Unbeatable optimal play), scoreboard tracking, and sound effects.</p>
-          <div class="game-tags">
-            <span class="tag">Minimax (Lvl 1–8)</span>
-            <span class="tag">2 Players</span>
-            <span class="tag">Scoreboard</span>
-          </div>
-          <a class="btn btn-primary" id="card-cta-tic-tac-toe" href="tic-tac-toe/">Play Tic-Tac-Toe</a>
-        </article>
+        </aside>
       </div>
 
       <section id="arcade-stats-hub" aria-label="Browser stats and game history"></section>
-    </section>
+    </div>
   </main>
 
   <footer class="site-footer">
     <div class="site-footer-inner">
-      <span>Vaibhav Games</span>
+      <span>vaibhav.games • Offline-first board games</span>
       <div class="site-footer-links">
         <a class="footer-link" href="https://github.com/vaibhavgames" target="_blank" rel="noopener noreferrer">
-          <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+          <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
             <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/>
           </svg>
           <span>GitHub (@vaibhavgames)</span>
@@ -290,6 +675,21 @@
 
   <script>
     window.addEventListener("DOMContentLoaded", () => {
+      const preview = document.getElementById("lobby-preview-board");
+      if (preview) {
+        const frag = document.createDocumentFragment();
+        for (let r = 0; r < 8; r += 1) {
+          for (let c = 0; c < 8; c += 1) {
+            const sq = document.createElement("div");
+            const isDark = (r + c) % 2 === 1;
+            const isHi = (r === 6 && c === 4) || (r === 4 && c === 4);
+            sq.className = `lobby-preview-sq${isDark ? " dark" : ""}${isHi ? " hi" : ""}`;
+            frag.appendChild(sq);
+          }
+        }
+        preview.appendChild(frag);
+      }
+
       if (window.VaibhavHistoryUI) {
         window.VaibhavHistoryUI.initArcadeHub();
       }

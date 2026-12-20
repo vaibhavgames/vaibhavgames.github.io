@@ -1,4 +1,4 @@
-const CACHE_NAME = 'vaibhav-games-v13';
+const CACHE_NAME = 'vaibhav-games-v14';
 const ENGINE_CACHE_NAME = 'vaibhav-games-engines-v1';
 
 const PRECACHE_URLS = [
@@ -6,6 +6,7 @@ const PRECACHE_URLS = [
   'index.html',
   '404.html',
   'site.css',
+  'theme.js',
   'pwa.js',
   'clock.js',
   'board-drag.js',

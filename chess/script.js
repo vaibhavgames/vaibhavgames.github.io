@@ -26,11 +26,11 @@
     ? Storage.getPreferences(GAME_ID)
     : { mode: "ai", difficulty: "4", humanColor: "w", soundEnabled: true };
 
-  // Crisp Staunton-style SVG paths (45x45 viewBox) for reliable cross-OS rendering.
+  // Crisp cburnett-authentic Staunton SVG paths (45x45 viewBox), matching lichess.org.
   function pieceSvg(color, type) {
-    const fill = color === "w" ? "#f8fafc" : "#0f172a";
-    const stroke = color === "w" ? "#0f172a" : "#cbd5e1";
-    const innerStroke = color === "w" ? "#0f172a" : "#e2e8f0";
+    const fill = color === "w" ? "#ffffff" : "#000000";
+    const stroke = "#000000";
+    const innerStroke = color === "w" ? "#000000" : "#ececec";
 
     const shapes = {
       P: `<path d="M22.5 9c-2.21 0-4 1.79-4 4 0 .89.29 1.71.78 2.38C17.33 16.5 16 18.59 16 21c0 2.03.94 3.84 2.41 5.03-3 1.06-7.41 5.55-7.41 13.47h23c0-7.92-4.41-12.41-7.41-13.47 1.47-1.19 2.41-3 2.41-5.03 0-2.41-1.33-4.5-3.28-5.62.49-.67.78-1.49.78-2.38 0-2.21-1.79-4-4-4z" fill="${fill}" stroke="${stroke}" stroke-width="1.7" stroke-linecap="round"/>`,
@@ -93,6 +93,7 @@
     startedAt: Date.now(),
     recorded: false,
     replay: null,
+    viewPly: null, // null = live position; number = reviewing ply 0..history.length
   };
 
   let promoReturnFocusSq = null;
@@ -108,6 +109,10 @@
   const moveCountEl = document.getElementById("move-count");
   const copyFenBtn = document.getElementById("copy-fen-btn");
   const copyPgnBtn = document.getElementById("copy-pgn-btn");
+  const navFirstBtn = document.getElementById("nav-first-btn");
+  const navPrevBtn = document.getElementById("nav-prev-btn");
+  const navNextBtn = document.getElementById("nav-next-btn");
+  const navLastBtn = document.getElementById("nav-last-btn");
   const topNameEl = document.getElementById("top-name");
   const bottomNameEl = document.getElementById("bottom-name");
   const topSwatchEl = document.getElementById("top-swatch");
@@ -281,8 +286,62 @@
     return state.humanColor === "w" ? "b" : "w";
   }
 
+  function getLiveDisplaySnapshot() {
+    const g = state.game;
+    const total = g.history.length;
+    if (state.viewPly === null || state.viewPly >= total) {
+      return {
+        board: g.board,
+        inCheck: g.inCheck,
+        turn: g.turn,
+        lastFrom: total > 0 ? g.history[total - 1].move.from : -1,
+        lastTo: total > 0 ? g.history[total - 1].move.to : -1,
+        captured: g.captured,
+        isViewingPast: false,
+        ply: total,
+      };
+    }
+
+    const clamped = Math.max(0, state.viewPly);
+    const sim = Engine.createGame(g.startFen || Engine.START_FEN);
+    for (let i = 0; i < clamped; i += 1) {
+      const m = g.history[i].move;
+      const legal = Engine.getLegalMoves(sim, m.from).find(
+        (lm) => lm.to === m.to && (lm.promotion || null) === (m.promotion || null)
+      );
+      if (!legal) break;
+      Engine.makeMove(sim, legal, true);
+    }
+    const lastEntry = clamped > 0 ? g.history[clamped - 1] : null;
+    return {
+      board: sim.board,
+      inCheck: sim.inCheck,
+      turn: sim.turn,
+      lastFrom: lastEntry ? lastEntry.move.from : -1,
+      lastTo: lastEntry ? lastEntry.move.to : -1,
+      captured: sim.captured,
+      isViewingPast: clamped < total,
+      ply: clamped,
+    };
+  }
+
+  function setViewPly(ply) {
+    if (state.replay) return;
+    const total = state.game.history.length;
+    if (ply === null || ply >= total) {
+      state.viewPly = null;
+    } else {
+      state.viewPly = Math.max(0, ply);
+      clearSelection();
+    }
+    renderAll();
+  }
+
   function canHumanAct() {
     if (state.replay || state.game.status !== "playing" || state.isAiThinking || state.pendingPromotion) {
+      return false;
+    }
+    if (state.viewPly !== null && state.viewPly < state.game.history.length) {
       return false;
     }
     if (state.mode === "ai" && state.game.turn !== state.humanColor) {
@@ -300,7 +359,8 @@
     const r = state.replay;
     const mode = r ? r.entry.mode : state.mode;
     const humanColor = r ? r.entry.humanSide : state.humanColor;
-    const captured = r && r.frame && r.frame.captured ? r.frame.captured : state.game.captured;
+    const liveSnap = !r ? getLiveDisplaySnapshot() : null;
+    const captured = r && r.frame && r.frame.captured ? r.frame.captured : liveSnap.captured;
 
     const topColor = state.flipped ? "w" : "b";
     const bottomColor = state.flipped ? "b" : "w";
@@ -529,6 +589,12 @@
 
     const hist = state.game.history;
     moveCountEl.textContent = `${hist.length} ${hist.length === 1 ? "move" : "moves"}`;
+    const activePly = state.viewPly !== null ? state.viewPly : hist.length;
+
+    if (navFirstBtn) navFirstBtn.disabled = hist.length === 0 || activePly <= 0;
+    if (navPrevBtn) navPrevBtn.disabled = hist.length === 0 || activePly <= 0;
+    if (navNextBtn) navNextBtn.disabled = hist.length === 0 || activePly >= hist.length;
+    if (navLastBtn) navLastBtn.disabled = hist.length === 0 || activePly >= hist.length;
 
     if (hist.length === 0) {
       moveListEl.innerHTML = `<li class="move-empty">No moves yet</li>`;
@@ -540,12 +606,26 @@
       const moveNum = Math.floor(i / 2) + 1;
       const whiteSan = hist[i]?.san || "";
       const blackSan = hist[i + 1]?.san || "";
-      rows.push(
-        `<li class="move-row"><span class="move-num">${moveNum}.</span><span class="move-san">${whiteSan}</span><span class="move-san">${blackSan}</span></li>`
-      );
+      const wCell = whiteSan
+        ? `<button type="button" class="move-san-btn${activePly === i + 1 ? " active" : ""}" data-live-ply="${i + 1}">${whiteSan}</button>`
+        : `<span class="move-san"></span>`;
+      const bCell = blackSan
+        ? `<button type="button" class="move-san-btn${activePly === i + 2 ? " active" : ""}" data-live-ply="${i + 2}">${blackSan}</button>`
+        : `<span class="move-san"></span>`;
+      rows.push(`<li class="move-row"><span class="move-num">${moveNum}.</span>${wCell}${bCell}</li>`);
     }
     moveListEl.innerHTML = rows.join("");
-    moveListEl.scrollTop = moveListEl.scrollHeight;
+    moveListEl.querySelectorAll(".move-san-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        setViewPly(Number(btn.dataset.livePly));
+      });
+    });
+    const activeBtn = moveListEl.querySelector(".move-san-btn.active");
+    if (activeBtn) {
+      activeBtn.scrollIntoView({ block: "nearest" });
+    } else {
+      moveListEl.scrollTop = moveListEl.scrollHeight;
+    }
   }
 
   function renderBoardCoords() {
@@ -593,13 +673,13 @@
   function renderBoard() {
     const r = state.replay;
     const g = state.game;
-    const board = r && r.frame && r.frame.fullBoard ? r.frame.fullBoard : g.board;
-    const inCheck = r && r.frame ? Boolean(r.frame.inCheck) : g.inCheck;
-    const turn = r && r.frame ? r.frame.turn : g.turn;
+    const liveSnap = !r ? getLiveDisplaySnapshot() : null;
+    const board = r && r.frame && r.frame.fullBoard ? r.frame.fullBoard : liveSnap.board;
+    const inCheck = r && r.frame ? Boolean(r.frame.inCheck) : liveSnap.inCheck;
+    const turn = r && r.frame ? r.frame.turn : liveSnap.turn;
     const hiSet = new Set(r && r.frame ? r.frame.highlightSquares : []);
-    const lastEntry = !r ? (g.history[g.history.length - 1] || null) : null;
-    const lastFrom = lastEntry ? lastEntry.move.from : -1;
-    const lastTo = lastEntry ? lastEntry.move.to : -1;
+    const lastFrom = !r ? liveSnap.lastFrom : -1;
+    const lastTo = !r ? liveSnap.lastTo : -1;
     const legalTargets = new Set(state.legalMovesForSelected.map((m) => m.to));
     const humanTurn = canHumanAct();
     const focusedSq = BoardNav ? BoardNav.captureBoardFocus(boardEl) : null;
@@ -646,6 +726,22 @@
           btn.classList.add(piece ? "legal-capture" : "legal-empty");
         }
 
+        // Authentic Lichess inside-square coordinates
+        if (visualCol === 0) {
+          const rankLbl = document.createElement("span");
+          rankLbl.className = "coord-in coord-rank";
+          rankLbl.setAttribute("aria-hidden", "true");
+          rankLbl.textContent = String(8 - row);
+          btn.appendChild(rankLbl);
+        }
+        if (visualRow === 7) {
+          const fileLbl = document.createElement("span");
+          fileLbl.className = "coord-in coord-file";
+          fileLbl.setAttribute("aria-hidden", "true");
+          fileLbl.textContent = Engine.FILES[col];
+          btn.appendChild(fileLbl);
+        }
+
         if (piece) {
           const pieceWrap = document.createElement("div");
           const movable = humanTurn && piece.color === g.turn;
@@ -669,6 +765,10 @@
   function renderControls() {
     if (state.replay) {
       if (controlsSectionEl) controlsSectionEl.classList.add("hidden");
+      if (navFirstBtn) navFirstBtn.disabled = true;
+      if (navPrevBtn) navPrevBtn.disabled = true;
+      if (navNextBtn) navNextBtn.disabled = true;
+      if (navLastBtn) navLastBtn.disabled = true;
       undoBtn.disabled = true;
       resignBtn.disabled = true;
       return;
@@ -714,6 +814,7 @@
 
   function executeMove(move) {
     if (resignConfirm) resignConfirm.reset();
+    state.viewPly = null;
     clearSelection();
     const moverColor = state.game.turn;
     const entry = Engine.makeMove(state.game, move, true);
@@ -774,6 +875,7 @@
     promoReturnFocusSq = null;
     promoModal.classList.add("hidden");
     state.pendingPromotion = null;
+    state.viewPly = null;
     clearSelection();
     renderBoard();
     if (returnSq !== null) {
@@ -1273,6 +1375,7 @@
     }
     state.isAiThinking = false;
     state.pendingPromotion = null;
+    state.viewPly = null;
     promoReturnFocusSq = null;
     promoModal.classList.add("hidden");
     clearSelection();
@@ -1301,7 +1404,9 @@
   function syncSoundButton() {
     soundToggleBtn.setAttribute("aria-pressed", String(state.soundEnabled));
     soundToggleBtn.title = state.soundEnabled ? "Sound On" : "Sound Off";
-    soundIconEl.textContent = state.soundEnabled ? "🔊" : "🔇";
+    soundIconEl.innerHTML = state.soundEnabled
+      ? `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>`
+      : `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>`;
   }
 
   function restoreSavedOrStartNew() {
@@ -1395,6 +1500,7 @@
     if (resignConfirm) resignConfirm.reset();
     promoModal.classList.add("hidden");
     state.pendingPromotion = null;
+    state.viewPly = null;
     clearSelection();
 
     if (state.mode === "ai") {
@@ -1417,6 +1523,17 @@
     renderAll();
     scheduleAiIfNeeded();
   });
+
+  if (navFirstBtn) navFirstBtn.addEventListener("click", () => setViewPly(0));
+  if (navPrevBtn) navPrevBtn.addEventListener("click", () => {
+    const cur = state.viewPly !== null ? state.viewPly : state.game.history.length;
+    setViewPly(cur - 1);
+  });
+  if (navNextBtn) navNextBtn.addEventListener("click", () => {
+    const cur = state.viewPly !== null ? state.viewPly : state.game.history.length;
+    setViewPly(cur + 1);
+  });
+  if (navLastBtn) navLastBtn.addEventListener("click", () => setViewPly(null));
 
   flipBtn.addEventListener("click", () => {
     state.flipped = !state.flipped;
@@ -1565,7 +1682,14 @@
   syncSegmentedButtons("[data-clock]", "clock", state.timeControl);
   syncSoundButton();
 
-  const replayParam = new URLSearchParams(window.location.search).get("replay");
+  const urlParams = new URLSearchParams(window.location.search);
+  const replayParam = urlParams.get("replay");
+  const modeParam = urlParams.get("mode");
+  const clockParam = urlParams.get("clock");
+  const levelParam = urlParams.get("level");
+  const colorParam = urlParams.get("color");
+  const hasQuickLaunch = Boolean(modeParam || clockParam || levelParam || colorParam);
+
   const replayEntry = replayParam && Storage
     ? Storage.getHistory(GAME_ID).find((e) => e.id === replayParam)
     : null;
@@ -1573,6 +1697,20 @@
     if (window.history && window.history.replaceState) {
       window.history.replaceState({}, "", window.location.pathname);
     }
+  } else if (hasQuickLaunch) {
+    if (modeParam === "ai" || modeParam === "pvp") state.mode = modeParam;
+    if (clockParam && Clock) state.timeControl = Clock.normalizeTimeControl(clockParam);
+    if (levelParam && /^[1-8]$/.test(levelParam)) state.difficulty = levelParam;
+    if (colorParam === "w" || colorParam === "b") state.humanColor = colorParam;
+    savePreferences();
+    syncSegmentedButtons("[data-mode]", "mode", state.mode);
+    syncSegmentedButtons("[data-difficulty]", "difficulty", state.difficulty);
+    syncSegmentedButtons("[data-color]", "color", state.humanColor);
+    syncSegmentedButtons("[data-clock]", "clock", state.timeControl);
+    if (window.history && window.history.replaceState) {
+      window.history.replaceState({}, "", window.location.pathname);
+    }
+    startNewGame();
   } else {
     restoreSavedOrStartNew();
   }

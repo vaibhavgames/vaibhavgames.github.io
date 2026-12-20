@@ -1,30 +1,31 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark" data-board-theme="brown">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#0f172a">
+  <meta name="theme-color" content="#161512">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="Games">
-  <title>Arimaa | Vaibhav Games</title>
-  <meta name="description" content="Play Arimaa 4-step tactical strategy online against the world-champion bot_sharp WebAssembly AI across 8 levels or local 2-player pass-and-play.">
+  <meta name="apple-mobile-web-app-title" content="vaibhavgames">
+  <title>Arimaa • vaibhavgames</title>
+  <meta name="description" content="Play Arimaa 4-step tactical strategy offline against the bot_sharp WebAssembly AI across 8 levels or local 2-player pass-and-play.">
   <link rel="canonical" href="https://vaibhavgames.github.io/arimaa/">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Vaibhav Games">
-  <meta property="og:title" content="Arimaa | Vaibhav Games">
+  <meta property="og:title" content="Arimaa • vaibhavgames">
   <meta property="og:description" content="4-step tactical strategy on an 8x8 trap board with push, pull, freeze, and bot_sharp AI (Levels 1-8).">
   <meta property="og:url" content="https://vaibhavgames.github.io/arimaa/">
   <meta property="og:image" content="https://vaibhavgames.github.io/icons/icon-512.png">
   <meta name="twitter:card" content="summary">
-  <meta name="twitter:title" content="Arimaa | Vaibhav Games">
-  <meta name="twitter:description" content="Play Arimaa online vs bot_sharp AI (Levels 1-8) or 2 players locally.">
+  <meta name="twitter:title" content="Arimaa • vaibhavgames">
+  <meta name="twitter:description" content="Play Arimaa offline vs bot_sharp AI (Levels 1-8) or 2 players locally.">
   <meta name="twitter:image" content="https://vaibhavgames.github.io/icons/icon-512.png">
   <link rel="manifest" href="../manifest.webmanifest">
   <link rel="icon" type="image/svg+xml" href="../icons/icon.svg">
   <link rel="icon" type="image/png" sizes="192x192" href="../icons/icon-192.png">
   <link rel="apple-touch-icon" sizes="180x180" href="../icons/apple-touch-icon.png">
+  <script src="../theme.js"></script>
   <link rel="stylesheet" href="../site.css">
   <link rel="stylesheet" href="styles.css">
   <script src="../pwa.js" defer></script>
@@ -33,13 +34,16 @@
   <nav class="site-nav" aria-label="Main navigation">
     <div class="site-nav-inner">
       <a class="site-brand" href="../">
-        <span class="site-brand-dot" aria-hidden="true"></span>
-        <span>Vaibhav Games</span>
+        <svg class="site-brand-logo" viewBox="0 0 50 50" fill="none" aria-hidden="true">
+          <path d="M38.95 45H12.5c0-6.2 1.7-12.5 5.4-17.4-2.1 1.4-4.7 2.2-6.8 1.4-1.4-.5-2.6-2-2.2-3.9.4-1.8 2.4-2.8 3.9-4.1 3.7-3.3 5.2-8.2 5.4-12.8 0-.4.2-.8.5-1 .4-.2.8-.2 1.1 0 1.4.8 3.1 1.1 4.8.7 1.3-.3 2.5-.9 3.6-1.7.3-.2.8-.3 1.1-.1.4.2.6.5.6.9-.1 1.3.2 2.5.8 3.6 7.5 2.4 12.2 9.4 12.2 17.5 0 6.2-1.8 12-4 16.9Z" fill="currentColor"/>
+          <circle cx="17.8" cy="16.8" r="1.5" fill="var(--bg)"/>
+        </svg>
+        <span class="site-brand-name">vaibhav<span class="site-brand-tld">.games</span></span>
       </a>
       <div class="site-links">
-        <a class="nav-link" href="../">Home</a>
-        <a class="nav-link active" href="./" aria-current="page">Arimaa</a>
+        <a class="nav-link" href="../">Play</a>
         <a class="nav-link" href="../chess/">Chess</a>
+        <a class="nav-link active" href="./" aria-current="page">Arimaa</a>
         <a class="nav-link" href="../draughts/">Draughts</a>
         <a class="nav-link" href="../tic-tac-toe/">Tic-Tac-Toe</a>
       </div>
@@ -47,81 +51,30 @@
   </nav>
 
   <main class="page-main">
-    <div class="arimaa-layout">
-      <section class="board-panel" aria-label="Arimaa board">
-        <div class="player-strip" id="top-strip">
-          <div class="player-identity">
-            <span class="player-swatch swatch-silver" id="top-swatch"></span>
-            <span class="player-name" id="top-name">AI (Silver)</span>
+    <div class="round-layout arimaa-layout">
+      <!-- Left Rail: Meta, Settings & Rules -->
+      <aside class="round-side" aria-label="Game information and settings">
+        <section class="side-card">
+          <div class="game-meta-head">
+            <div class="game-meta-title-wrap">
+              <div>
+                <span class="brand-badge">4-Step Strategy</span>
+                <h1>Arimaa</h1>
+              </div>
+            </div>
+            <div class="header-actions">
+              <button id="stats-btn" class="icon-btn" type="button" aria-label="View stats and saved games" title="Stats &amp; History">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 20V10M12 20V4M6 20v-6"/></svg>
+              </button>
+              <button id="sound-toggle" class="icon-btn" type="button" aria-label="Toggle sound effects" aria-pressed="true" title="Sound On">
+                <span id="sound-icon" aria-hidden="true"></span>
+              </button>
+            </div>
           </div>
-          <div class="captured-row" id="top-captured" aria-label="Captured pieces"></div>
-        </div>
-
-        <div class="board-frame">
-          <div class="board-coords-wrap">
-            <div class="board-ranks" id="board-ranks" aria-hidden="true"></div>
-            <div class="board" id="board" role="grid" aria-label="Arimaa board"></div>
-            <div class="board-files" id="board-files" aria-hidden="true"></div>
-          </div>
-        </div>
-
-        <div class="player-strip" id="bottom-strip">
-          <div class="player-identity">
-            <span class="player-swatch swatch-gold" id="bottom-swatch"></span>
-            <span class="player-name" id="bottom-name">You (Gold)</span>
-          </div>
-          <div class="captured-row" id="bottom-captured" aria-label="Captured pieces"></div>
-        </div>
-      </section>
-
-      <aside class="sidebar" aria-label="Game controls and turn log">
-        <header class="sidebar-header">
-          <div>
-            <span class="brand-badge">Tactical Strategy</span>
-            <h1>Arimaa</h1>
-          </div>
-          <div class="header-actions">
-            <button id="stats-btn" class="icon-btn" type="button" aria-label="View stats and saved games" title="Stats &amp; History">
-              <span aria-hidden="true">📊</span>
-            </button>
-            <button id="sound-toggle" class="icon-btn" type="button" aria-label="Toggle sound effects" aria-pressed="true" title="Sound On">
-              <span id="sound-icon" aria-hidden="true">🔊</span>
-            </button>
-          </div>
-        </header>
-
-        <div class="status-bar" id="status" role="status" aria-live="polite">
-          Setup: Arrange Gold pieces
-        </div>
-
-        <div id="replay-mount" class="hidden"></div>
-
-        <div class="steps-bar" id="steps-bar" aria-label="Steps remaining">
-          <span class="steps-label">Steps left</span>
-          <div class="step-pips" id="step-pips">
-            <span class="pip active"></span>
-            <span class="pip active"></span>
-            <span class="pip active"></span>
-            <span class="pip active"></span>
-          </div>
-          <span class="steps-count" id="steps-count">4 / 4</span>
-        </div>
-
-        <section class="setup-panel" id="setup-panel" aria-label="Setup controls">
-          <p class="setup-hint">Click or drag any two of your pieces to swap positions, or choose a preset.</p>
-          <div class="setup-actions">
-            <button type="button" id="std-setup-btn" class="btn btn-secondary btn-sm">Standard</button>
-            <button type="button" id="rand-setup-btn" class="btn btn-secondary btn-sm">Randomize</button>
-            <button type="button" id="confirm-setup-btn" class="btn btn-primary btn-sm setup-confirm">Confirm Setup</button>
-          </div>
+          <span class="offline-dot">Local bot_sharp WASM</span>
         </section>
 
-        <section class="turn-actions" id="turn-actions" aria-label="Turn controls">
-          <button type="button" id="undo-step-btn" class="btn btn-secondary">Undo Step</button>
-          <button type="button" id="end-turn-btn" class="btn btn-primary">End Turn</button>
-        </section>
-
-        <section class="controls" aria-label="Game settings">
+        <section class="side-card controls" aria-label="Game settings">
           <div class="control-group">
             <span class="control-label">Mode</span>
             <div class="segmented" role="group" aria-label="Game mode">
@@ -156,6 +109,71 @@
           </div>
         </section>
 
+        <details class="side-card rules-box">
+          <summary>Quick Rules &amp; Hierarchy</summary>
+          <ul>
+            <li><strong>Rank:</strong> Elephant (6) &gt; Camel (5) &gt; Horse (4) &gt; Dog (3) &gt; Cat (2) &gt; Rabbit (1).</li>
+            <li><strong>4 Steps / Turn:</strong> Make 1–4 steps. Rabbits cannot step backward on their own.</li>
+            <li><strong>Push &amp; Pull (2 steps):</strong> Stronger pieces can push an adjacent weaker enemy (click enemy then destination) or pull one behind them (move then click highlighted enemy).</li>
+            <li><strong>Freeze (❄):</strong> A piece adjacent to a stronger enemy with no friendly neighbor cannot move.</li>
+            <li><strong>Traps (c3, f3, c6, f6):</strong> Any piece on a trap with zero friendly neighbors is captured!</li>
+            <li><strong>Win:</strong> Reach the opposite home rank with a Rabbit, capture all enemy Rabbits, or immobilize the opponent.</li>
+          </ul>
+        </details>
+      </aside>
+
+      <!-- Center Column: Board -->
+      <section class="round-board-col board-panel" aria-label="Arimaa board">
+        <div class="board-frame">
+          <div class="board-coords-wrap">
+            <div class="board-ranks" id="board-ranks" aria-hidden="true"></div>
+            <div class="board" id="board" role="grid" aria-label="Arimaa board"></div>
+            <div class="board-files" id="board-files" aria-hidden="true"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right Column: Players, Steps, Turn Log & Actions -->
+      <aside class="round-table sidebar" aria-label="Players, turn controls, and turn log">
+        <div class="player-strip" id="top-strip">
+          <div class="player-identity">
+            <span class="player-swatch swatch-silver" id="top-swatch"></span>
+            <span class="player-name" id="top-name">AI (Silver)</span>
+          </div>
+          <div class="captured-row" id="top-captured" aria-label="Captured pieces"></div>
+        </div>
+
+        <div class="status-bar" id="status" role="status" aria-live="polite">
+          Setup: Arrange Gold pieces
+        </div>
+
+        <div id="replay-mount" class="hidden"></div>
+
+        <div class="steps-bar" id="steps-bar" aria-label="Steps remaining">
+          <span class="steps-label">Steps left</span>
+          <div class="step-pips" id="step-pips">
+            <span class="pip active"></span>
+            <span class="pip active"></span>
+            <span class="pip active"></span>
+            <span class="pip active"></span>
+          </div>
+          <span class="steps-count" id="steps-count">4 / 4</span>
+        </div>
+
+        <section class="setup-panel" id="setup-panel" aria-label="Setup controls">
+          <p class="setup-hint">Click or drag any two of your pieces to swap positions, or choose a preset.</p>
+          <div class="setup-actions">
+            <button type="button" id="std-setup-btn" class="btn btn-secondary btn-sm">Standard</button>
+            <button type="button" id="rand-setup-btn" class="btn btn-secondary btn-sm">Randomize</button>
+            <button type="button" id="confirm-setup-btn" class="btn btn-primary btn-sm setup-confirm">Confirm Setup</button>
+          </div>
+        </section>
+
+        <section class="turn-actions" id="turn-actions" aria-label="Turn controls">
+          <button type="button" id="undo-step-btn" class="btn btn-secondary">Undo Step</button>
+          <button type="button" id="end-turn-btn" class="btn btn-primary">End Turn</button>
+        </section>
+
         <section class="history-card" aria-label="Turn history">
           <div class="history-header">
             <span>Turn Log</span>
@@ -167,33 +185,29 @@
           <ol class="move-list" id="move-list"></ol>
         </section>
 
-        <details class="rules-box">
-          <summary>Quick Rules &amp; Hierarchy</summary>
-          <ul>
-            <li><strong>Rank:</strong> Elephant (6) &gt; Camel (5) &gt; Horse (4) &gt; Dog (3) &gt; Cat (2) &gt; Rabbit (1).</li>
-            <li><strong>4 Steps / Turn:</strong> Make 1–4 steps. Rabbits cannot step backward on their own.</li>
-            <li><strong>Push &amp; Pull (2 steps):</strong> Stronger pieces can push an adjacent weaker enemy (click enemy then destination) or pull one behind them (move then click highlighted enemy).</li>
-            <li><strong>Freeze (❄):</strong> A piece adjacent to a stronger enemy with no friendly neighbor cannot move.</li>
-            <li><strong>Traps (c3, f3, c6, f6):</strong> Any piece on a trap with zero friendly neighbors is captured!</li>
-            <li><strong>Win:</strong> Reach the opposite home rank with a Rabbit, capture all enemy Rabbits, or immobilize the opponent.</li>
-          </ul>
-        </details>
-
         <footer class="actions">
           <button type="button" id="flip-btn" class="btn btn-secondary">Flip Board</button>
           <button type="button" id="resign-btn" class="btn btn-danger">Resign</button>
           <button type="button" id="new-game-btn" class="btn btn-primary action-wide">New Game</button>
         </footer>
+
+        <div class="player-strip bottom-strip" id="bottom-strip">
+          <div class="player-identity">
+            <span class="player-swatch swatch-gold" id="bottom-swatch"></span>
+            <span class="player-name" id="bottom-name">You (Gold)</span>
+          </div>
+          <div class="captured-row" id="bottom-captured" aria-label="Captured pieces"></div>
+        </div>
       </aside>
     </div>
   </main>
 
   <footer class="site-footer">
     <div class="site-footer-inner">
-      <span>Vaibhav Games</span>
+      <span>vaibhav.games • Offline-first board games</span>
       <div class="site-footer-links">
         <a class="footer-link" href="https://github.com/vaibhavgames" target="_blank" rel="noopener noreferrer">
-          <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+          <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
             <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/>
           </svg>
           <span>GitHub (@vaibhavgames)</span>
