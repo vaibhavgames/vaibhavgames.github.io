@@ -670,8 +670,9 @@
         btn.dataset.square = String(sq);
 
         const sqLabel = Engine.squareName(sq);
+        const frozenForLabel = piece ? isPlayingPhase && Engine.isFrozen(board, sq) : false;
         const pieceDesc = piece
-          ? `${piece.color === "g" ? "Gold" : "Silver"} ${(Engine.PIECE_NAMES && Engine.PIECE_NAMES[piece.type]) || piece.type}`
+          ? `${piece.color === "g" ? "Gold" : "Silver"} ${(Engine.PIECE_NAMES && Engine.PIECE_NAMES[piece.type]) || piece.type} (strength ${Engine.STRENGTH[piece.type]})${frozenForLabel ? ", frozen" : ""}`
           : "empty";
         btn.setAttribute("aria-label", `${sqLabel}${trap ? " trap" : ""}, ${pieceDesc}`);
 
@@ -712,12 +713,14 @@
 
           const strBadge = document.createElement("span");
           strBadge.className = "strength-badge";
+          strBadge.setAttribute("aria-hidden", "true");
           strBadge.textContent = String(Engine.STRENGTH[piece.type]);
           token.appendChild(strBadge);
 
           if (frozen) {
             const fBadge = document.createElement("span");
             fBadge.className = "frozen-badge";
+            fBadge.setAttribute("aria-hidden", "true");
             fBadge.textContent = "❄";
             fBadge.title = "Frozen";
             token.appendChild(fBadge);
@@ -728,11 +731,13 @@
           if (pushableEnemies.has(sq)) {
             const tag = document.createElement("span");
             tag.className = "action-tag push";
+            tag.setAttribute("aria-hidden", "true");
             tag.textContent = "PUSH";
             btn.appendChild(tag);
           } else if (pullableEnemies.has(sq)) {
             const tag = document.createElement("span");
             tag.className = "action-tag pull";
+            tag.setAttribute("aria-hidden", "true");
             tag.textContent = "PULL";
             btn.appendChild(tag);
           }
@@ -993,6 +998,10 @@
       };
       aiWorker.onerror = (err) => {
         aiWorkerFailed = true;
+        if (aiWorker) {
+          aiWorker.terminate();
+          aiWorker = null;
+        }
         state.isEngineLoading = false;
         renderStatusAndSteps();
         renderControls();
@@ -1685,7 +1694,7 @@
           const pullAct = Engine.getLegalActions(g, sq).find((a) => a.kind === "finish_pull");
           if (pullAct) {
             const targetBtn = boardEl.querySelector(`[data-square="${g.lastStepPull.pullerFrom}"]`);
-            if (targetBtn) targetBtn.classList.add("target-move");
+            if (targetBtn) targetBtn.classList.add("legal-step");
             return;
           }
         }
@@ -1812,7 +1821,13 @@
   syncSegmentedButtons("[data-color]", "color", state.humanColor);
   syncSoundButton();
 
-  const replayParam = new URLSearchParams(window.location.search).get("replay");
+  const urlParams = new URLSearchParams(window.location.search);
+  const replayParam = urlParams.get("replay");
+  const modeParam = urlParams.get("mode");
+  const levelParam = urlParams.get("level");
+  const colorParam = urlParams.get("color");
+  const hasQuickLaunch = Boolean(modeParam || levelParam || colorParam);
+
   const replayEntry = replayParam && Storage
     ? Storage.getHistory(GAME_ID).find((e) => e.id === replayParam)
     : null;
@@ -1820,6 +1835,18 @@
     if (window.history && window.history.replaceState) {
       window.history.replaceState({}, "", window.location.pathname);
     }
+  } else if (hasQuickLaunch) {
+    if (modeParam === "ai" || modeParam === "pvp") state.mode = modeParam;
+    if (levelParam && /^[1-8]$/.test(levelParam)) state.difficulty = levelParam;
+    if (colorParam === "g" || colorParam === "s") state.humanColor = colorParam;
+    savePreferences();
+    syncSegmentedButtons("[data-mode]", "mode", state.mode);
+    syncSegmentedButtons("[data-difficulty]", "difficulty", state.difficulty);
+    syncSegmentedButtons("[data-color]", "color", state.humanColor);
+    if (window.history && window.history.replaceState) {
+      window.history.replaceState({}, "", window.location.pathname);
+    }
+    startNewGame();
   } else {
     restoreSavedOrStartNew();
   }

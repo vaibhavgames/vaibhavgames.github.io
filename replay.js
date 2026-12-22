@@ -1191,6 +1191,7 @@
       `[Yellow "${players.second}"]`,
       `[Result "${result}"]`,
     ];
+    if (e.endReason === "timeout") headers.push(`[Termination "time forfeit"]`);
     const movetext = formatNumberedMoves(moves);
     const body = movetext ? `${movetext} ${result}` : result;
     return `${headers.join("\n")}\n\n${body}`;

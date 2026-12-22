@@ -40,7 +40,7 @@
     draughts: { variant: "international", mode: "ai", difficulty: "4", humanColor: "w", timeControl: "off", soundEnabled: true },
     go: { variant: "9x9", mode: "ai", difficulty: "4", humanColor: "b", timeControl: "off", soundEnabled: true },
     othello: { mode: "ai", difficulty: "4", humanColor: "b", timeControl: "off", soundEnabled: true },
-    shogi: { mode: "ai", difficulty: "4", humanColor: "b", timeControl: "off", soundEnabled: true },
+    shogi: { mode: "ai", difficulty: "4", humanColor: "b", timeControl: "off", pieceSet: "english", soundEnabled: true },
     "tic-tac-toe": { mode: "ai", difficulty: "4", humanSymbol: "X", soundEnabled: true },
   };
 

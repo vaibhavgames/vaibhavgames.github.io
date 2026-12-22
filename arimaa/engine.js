@@ -302,9 +302,12 @@
   }
 
   function wouldViolateFinalNoChange(game, action) {
-    const cost = action.kind === "push" || action.kind === "pull" ? 2 : 1;
-    if (game.stepsLeft - cost > 0) return false;
+    let cost = action.kind === "push" || action.kind === "pull" ? 2 : 1;
     const { board } = simulateAction(game.board, action);
+    if (action.kind === "pull" && !board[action.to]) {
+      cost = 1;
+    }
+    if (game.stepsLeft - cost > 0) return false;
     return boardKey(board) === game.turnStartBoardKey;
   }
 
@@ -389,7 +392,7 @@
 
   function applyAction(game, action) {
     if (game.phase !== "playing" || game.status !== "playing") return null;
-    const cost = action.kind === "push" || action.kind === "pull" ? 2 : 1;
+    let cost = action.kind === "push" || action.kind === "pull" ? 2 : 1;
     if (game.stepsLeft < cost) return null;
 
     const snap = cloneSnapshot(game);
@@ -459,6 +462,9 @@
         board[action.from] = ep;
         board[action.enemySq] = null;
         recordTrapCaptures(resolveTraps(board));
+      } else {
+        // Puller fell into a trap on step 1, so the enemy pull step never occurs.
+        cost = 1;
       }
       game.lastStepPull = null;
     }

@@ -97,6 +97,7 @@
     if (!soundEnabled) return;
     try {
       audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
       const osc = audioCtx.createOscillator();
       const gain = audioCtx.createGain();
       osc.type = "sine";
@@ -485,6 +486,7 @@
       return;
     }
     if (!isHumanTurn()) return;
+    if (matchClock && matchClock.isEnabled() && !matchClock.flush()) return;
     if (resignConfirm) resignConfirm.reset();
 
     if (game.board[sq] !== null) return;
@@ -503,6 +505,7 @@
 
   function handlePass() {
     if (!isHumanTurn()) return;
+    if (matchClock && matchClock.isEnabled() && !matchClock.flush()) return;
     if (resignConfirm) resignConfirm.reset();
     const rec = Engine.passTurn(game, true);
     if (!rec) return;
@@ -563,6 +566,7 @@
     game.phase = "finished";
     game.winner = Engine.opponent(resignedBy);
     game.endReason = "resignation";
+    game.score = null;
     recordIfFinished();
     renderAll();
   }
@@ -638,6 +642,8 @@
     if (!timeline.ok || timeline.frames.length < 2) return;
     clearTimeout(aiTimer);
     aiThinking = false;
+    if (resignConfirm) resignConfirm.reset();
+    showHint("");
     exitReplay();
     activeReplay = Replay.createReplayPlayer({
       timeline,
@@ -768,10 +774,18 @@
   syncSoundIcon();
   const params = new URLSearchParams(window.location.search);
   const replayId = params.get("replay");
+  let restoredReplay = false;
   if (replayId && Storage) {
     const entry = Storage.getHistory(GAME_ID).find((e) => e.id === replayId);
-    if (entry) startBoardReplay(entry);
-  } else if (Storage) {
+    if (entry) {
+      startBoardReplay(entry);
+      restoredReplay = Boolean(activeReplay);
+      if (restoredReplay && window.history && window.history.replaceState) {
+        window.history.replaceState({}, "", window.location.pathname);
+      }
+    }
+  }
+  if (!restoredReplay && Storage) {
     const active = Storage.getActiveGame(GAME_ID);
     if (active && active.hasProgress && !active.isFinished && active.game) {
       boardSize = active.variant === "13x13" ? 13 : 9;

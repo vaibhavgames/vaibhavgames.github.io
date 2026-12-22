@@ -34,7 +34,13 @@ function ensureSharp() {
     ]);
     postMessage({ type: "status", engine: "sharp", state: "ready" });
     return sharpModule;
-  })();
+  })().catch((err) => {
+    bootPromise = null;
+    sharpModule = null;
+    sharpSetup = null;
+    sharpSearch = null;
+    throw err;
+  });
   return bootPromise;
 }
 

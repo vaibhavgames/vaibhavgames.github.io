@@ -716,10 +716,10 @@
       const whiteSan = hist[i]?.san || "";
       const blackSan = hist[i + 1]?.san || "";
       const wCell = whiteSan
-        ? `<button type="button" class="move-san-btn${activePly === i + 1 ? " active" : ""}" data-live-ply="${i + 1}">${whiteSan}</button>`
+        ? `<button type="button" class="move-san-btn${activePly === i + 1 ? " active" : ""}" data-live-ply="${i + 1}">${escapeHtml(whiteSan)}</button>`
         : `<span class="move-san"></span>`;
       const bCell = blackSan
-        ? `<button type="button" class="move-san-btn${activePly === i + 2 ? " active" : ""}" data-live-ply="${i + 2}">${blackSan}</button>`
+        ? `<button type="button" class="move-san-btn${activePly === i + 2 ? " active" : ""}" data-live-ply="${i + 2}">${escapeHtml(blackSan)}</button>`
         : `<span class="move-san"></span>`;
       rows.push(`<li class="move-row"><span class="move-num">${moveNum}.</span>${wCell}${bCell}</li>`);
     }
@@ -948,6 +948,9 @@
   }
 
   function executeMove(move) {
+    if (matchClock && matchClock.isEnabled() && !matchClock.flush()) {
+      return;
+    }
     if (resignConfirm) resignConfirm.reset();
     state.viewPly = null;
     clearSelection();
@@ -1186,14 +1189,23 @@
       }
 
       let sawUciOk = false;
+      let initTimer = null;
+      const clearInitTimer = () => {
+        if (initTimer !== null) {
+          clearTimeout(initTimer);
+          initTimer = null;
+        }
+      };
       sfWorker.onmessage = (e) => {
         const line = typeof e.data === "string" ? e.data.trim() : "";
         if (!line) return;
 
         if (line === "uciok") {
           sawUciOk = true;
+          clearInitTimer();
           sfWorker.postMessage("isready");
         } else if (line === "readyok") {
+          clearInitTimer();
           if (!sfReady) {
             sfReady = true;
             setEngineLoading(false);
@@ -1218,7 +1230,12 @@
       };
 
       sfWorker.onerror = (err) => {
+        clearInitTimer();
         sfBootFailed = true;
+        if (sfWorker) {
+          sfWorker.terminate();
+          sfWorker = null;
+        }
         setEngineLoading(false);
         sfDownloadProgress = null;
         renderStatus();
@@ -1237,7 +1254,8 @@
       };
 
       sfWorker.postMessage("uci");
-      setTimeout(() => {
+      initTimer = setTimeout(() => {
+        initTimer = null;
         if (!sawUciOk && !sfReady) {
           sfBootFailed = true;
           if (sfWorker) {
@@ -1580,6 +1598,9 @@
         }
         if (state.game.status === "playing" && state.game.history.length > 0 && matchClock.isEnabled()) {
           matchClock.resumeTurn(state.game.turn);
+          if (state.mode === "ai" && state.game.turn !== state.humanColor) {
+            matchClock.setPaused(true);
+          }
         }
       }
 

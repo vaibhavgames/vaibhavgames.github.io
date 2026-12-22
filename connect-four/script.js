@@ -84,6 +84,7 @@
     if (!soundEnabled) return;
     try {
       audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
       const osc = audioCtx.createOscillator();
       const gain = audioCtx.createGain();
       osc.type = isWin ? "sine" : "triangle";
@@ -291,7 +292,9 @@
       cell.setAttribute("role", "gridcell");
 
       const val = board[sq];
-      if (canDrop && game.heights[col] < Engine.ROWS) cell.classList.add("clickable");
+      const colPlayable = canDrop && game.heights[col] < Engine.ROWS;
+      if (colPlayable) cell.classList.add("clickable");
+      if (!frame && !colPlayable) cell.disabled = true;
       if (sq === lastMove) cell.classList.add("last-move");
       if (winSet.has(sq)) cell.classList.add("win-cell");
 
@@ -422,6 +425,7 @@
 
   function handleHumanDrop(col) {
     if (!isHumanTurn()) return;
+    if (matchClock && matchClock.isEnabled() && !matchClock.flush()) return;
     if (resignConfirm) resignConfirm.reset();
     const rec = Engine.makeMove(game, col, true);
     if (!rec) return;
@@ -550,6 +554,7 @@
     if (!timeline.ok || timeline.frames.length < 2) return;
     clearTimeout(aiTimer);
     aiThinking = false;
+    if (resignConfirm) resignConfirm.reset();
     exitReplay();
     activeReplay = Replay.createReplayPlayer({
       timeline,
@@ -579,6 +584,8 @@
   document.addEventListener("keydown", (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA" || e.target.tagName === "SELECT" || e.target.isContentEditable)) return;
+    const modal = document.getElementById("vh-stats-modal-backdrop");
+    if (modal && !modal.classList.contains("hidden")) return;
     if (/^[1-7]$/.test(e.key) && isHumanTurn()) {
       handleHumanDrop(Number(e.key) - 1);
     }
@@ -658,10 +665,18 @@
   syncSoundIcon();
   const params = new URLSearchParams(window.location.search);
   const replayId = params.get("replay");
+  let restoredReplay = false;
   if (replayId && Storage) {
     const entry = Storage.getHistory(GAME_ID).find((e) => e.id === replayId);
-    if (entry) startBoardReplay(entry);
-  } else if (Storage) {
+    if (entry) {
+      startBoardReplay(entry);
+      restoredReplay = Boolean(activeReplay);
+      if (restoredReplay && window.history && window.history.replaceState) {
+        window.history.replaceState({}, "", window.location.pathname);
+      }
+    }
+  }
+  if (!restoredReplay && Storage) {
     const active = Storage.getActiveGame(GAME_ID);
     if (active && active.hasProgress && !active.isFinished && active.game) {
       mode = active.mode === "pvp" ? "pvp" : "ai";

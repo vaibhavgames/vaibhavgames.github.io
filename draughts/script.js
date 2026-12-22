@@ -494,10 +494,7 @@
       return;
     }
 
-    const r = state.replay;
-    const cfg = r
-      ? Engine.getVariantConfig("international")
-      : state.game.config;
+    const cfg = state.game.config;
     const first = cfg.firstTurn;
     const second = first === "w" ? "b" : "w";
     const topColor = state.flipped ? first : second;
@@ -794,6 +791,7 @@
         if (dark) {
           const numSpan = document.createElement("span");
           numSpan.className = "coord-num";
+          numSpan.setAttribute("aria-hidden", "true");
           numSpan.textContent = String(Engine.squareNumber(sq));
           btn.appendChild(numSpan);
         }
@@ -923,6 +921,9 @@
   }
 
   function executeMove(move) {
+    if (matchClock && matchClock.isEnabled() && !matchClock.flush()) {
+      return;
+    }
     if (resignConfirm) resignConfirm.reset();
     clearSelection();
     const moverColor = state.game.turn;
@@ -1050,6 +1051,10 @@
       };
       aiWorker.onerror = (err) => {
         aiWorkerFailed = true;
+        if (aiWorker) {
+          aiWorker.terminate();
+          aiWorker = null;
+        }
         setEngineLoading(false);
         renderStatus();
         renderControls();
@@ -1349,6 +1354,9 @@
         }
         if (state.game.status === "playing" && state.game.history.length > 0 && matchClock.isEnabled()) {
           matchClock.resumeTurn(state.game.turn);
+          if (state.mode === "ai" && state.game.turn !== state.humanColor) {
+            matchClock.setPaused(true);
+          }
         }
       }
 
@@ -1439,12 +1447,6 @@
 
   undoBtn.addEventListener("click", cancelJumpOrUndo);
 
-  document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && state.jumpState) {
-      cancelJumpOrUndo();
-    }
-  });
-
   flipBtn.addEventListener("click", () => {
     state.flipped = !state.flipped;
     persistActiveGame();
@@ -1522,7 +1524,7 @@
         }
       },
       onDrop: (fromSq, toSq) => {
-        if (!advanceStep(fromSq, toSq)) {
+        if (!canHumanAct() || !advanceStep(fromSq, toSq)) {
           if (!state.jumpState) clearSelection();
           renderBoard();
           return false;
@@ -1577,7 +1579,14 @@
   syncSegmentedButtons("[data-clock]", "clock", state.timeControl);
   syncSoundButton();
 
-  const replayParam = new URLSearchParams(window.location.search).get("replay");
+  const urlParams = new URLSearchParams(window.location.search);
+  const replayParam = urlParams.get("replay");
+  const modeParam = urlParams.get("mode");
+  const clockParam = urlParams.get("clock");
+  const levelParam = urlParams.get("level");
+  const colorParam = urlParams.get("color");
+  const hasQuickLaunch = Boolean(modeParam || clockParam || levelParam || colorParam);
+
   const replayEntry = replayParam && Storage
     ? Storage.getHistory(GAME_ID).find((e) => e.id === replayParam)
     : null;
@@ -1585,6 +1594,20 @@
     if (window.history && window.history.replaceState) {
       window.history.replaceState({}, "", window.location.pathname);
     }
+  } else if (hasQuickLaunch) {
+    if (modeParam === "ai" || modeParam === "pvp") state.mode = modeParam;
+    if (clockParam && Clock) state.timeControl = Clock.normalizeTimeControl(clockParam.trim().replace(/\s+/g, "+"));
+    if (levelParam && /^[1-8]$/.test(levelParam)) state.difficulty = levelParam;
+    if (colorParam === "w" || colorParam === "b") state.humanColor = colorParam;
+    savePreferences();
+    syncSegmentedButtons("[data-mode]", "mode", state.mode);
+    syncSegmentedButtons("[data-difficulty]", "difficulty", state.difficulty);
+    syncSegmentedButtons("[data-color]", "color", state.humanColor);
+    syncSegmentedButtons("[data-clock]", "clock", state.timeControl);
+    if (window.history && window.history.replaceState) {
+      window.history.replaceState({}, "", window.location.pathname);
+    }
+    startNewGame();
   } else {
     restoreSavedOrStartNew();
   }

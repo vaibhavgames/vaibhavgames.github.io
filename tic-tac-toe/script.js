@@ -1152,6 +1152,10 @@ if (typeof document !== "undefined") {
         onReplayOnBoard: enterReplayMode,
         onUpdate: () => {
           state.scores = loadScores();
+          const st = Storage ? Storage.getStats(GAME_ID) : null;
+          if (!st || !st.rating || st.rating.games === 0) {
+            state.lastRatingChange = null;
+          }
           renderScores();
           renderRatings();
         },

@@ -562,3 +562,42 @@ test("Regression: audit fixes for validation, XSS hardening, clock, glicko2, rep
   assert.ok(elapsed < 1500, `Connect Four Lvl 8 should stay responsive (took ${elapsed}ms)`);
 });
 
+test("Regression: Shogi pieceSet default, Connect Four timeout tag, and Arimaa pull-trap step cost", () => {
+  Storage.clearAllData();
+  assert.equal(Storage.getPreferences("shogi").pieceSet, "english");
+
+  const c4Timeout = Replay.formatConnectFourNotation({
+    game: "connect-four",
+    mode: "ai",
+    difficulty: "4",
+    humanSide: "r",
+    winnerSide: "r",
+    endReason: "timeout",
+    moves: ["4", "3"],
+  });
+  assert.ok(c4Timeout.includes('[Termination "time forfeit"]'));
+  assert.ok(c4Timeout.includes('[Result "1-0"]'));
+
+  const Arimaa = require("../arimaa/engine.js");
+  const ag = Arimaa.createGame(false);
+  ag.phase = "playing";
+  ag.turn = "g";
+  ag.stepsLeft = 4;
+  // Gold Elephant on c2 pulls Silver Rabbit from b2 while stepping onto unsupported trap c3.
+  const c2 = Arimaa.parseSquare("c2");
+  const c3 = Arimaa.parseSquare("c3");
+  const b2 = Arimaa.parseSquare("b2");
+  ag.board.fill(null);
+  ag.board[c2] = { color: "g", type: "E" };
+  ag.board[b2] = { color: "s", type: "R" };
+  ag.board[Arimaa.parseSquare("a1")] = { color: "g", type: "R" };
+  ag.board[Arimaa.parseSquare("h8")] = { color: "s", type: "E" };
+  ag.turnStartBoardKey = Arimaa.boardKey(ag.board);
+
+  const rec = Arimaa.applyAction(ag, { kind: "pull", from: c2, to: c3, enemySq: b2 });
+  assert.ok(rec);
+  assert.equal(ag.board[c3], null, "Puller should be captured on unsupported trap c3");
+  assert.deepEqual(ag.board[b2], { color: "s", type: "R" }, "Enemy should not be pulled after puller dies");
+  assert.equal(ag.stepsLeft, 3, "Pull where puller dies on step 1 should deduct only 1 step");
+});
+

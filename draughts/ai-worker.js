@@ -29,7 +29,12 @@ function ensureScan() {
     scanCmd("init");
     postMessage({ type: "status", engine: "scan", state: "ready" });
     return scanModule;
-  })();
+  })().catch((err) => {
+    scanBootPromise = null;
+    scanModule = null;
+    scanCmd = null;
+    throw err;
+  });
   return scanBootPromise;
 }
 

@@ -354,6 +354,8 @@
     }
 
     if (gameId === "shogi" && Array.isArray(fb) && fb.length === 81) {
+      const shogiPieceSet = Storage ? Storage.getPreferences("shogi").pieceSet : "english";
+      const useKanji = shogiPieceSet === "kanji";
       const cells = fb
         .map((tok, sq) => {
           const hi = hiSet.has(sq) ? " replay-hi" : "";
@@ -361,7 +363,7 @@
           const isGote = tok === tok.toLowerCase();
           const up = tok.toUpperCase();
           const isPromo = up.startsWith("+");
-          const glyph = SHOGI_KANJI[up] || up.replace("+", "");
+          const glyph = useKanji ? (SHOGI_KANJI[up] || up.replace("+", "")) : up;
           return `<div class="mini-shogi-sq${isGote ? " gote" : ""}${isPromo ? " promo" : ""}${hi}">${escapeHtml(glyph)}</div>`;
         })
         .join("");
@@ -960,7 +962,7 @@
           <div class="detail-summary">
             <h3>${escapeHtml(entry.resultLabel)}</h3>
             <p class="detail-meta">
-              ${escapeHtml(modeBadgeText(entry))} • ${escapeHtml(entry.moveCount)} ${entry.game === "arimaa" ? "turns" : "moves"} • ${formatDuration(entry.durationMs)} • ${escapeHtml(formatDate(entry.endedAt))}
+              ${escapeHtml(modeBadgeText(entry))} • ${escapeHtml(entry.moveCount)} ${entry.game === "arimaa" ? (entry.moveCount === 1 ? "turn" : "turns") : (entry.moveCount === 1 ? "move" : "moves")} • ${formatDuration(entry.durationMs)} • ${escapeHtml(formatDate(entry.endedAt))}
             </p>
             ${
               entry.ratingChange
@@ -1183,7 +1185,7 @@
           : filtered
               .map((entry) => {
                 const badge = outcomeBadge(entry);
-                const unit = entry.game === "arimaa" ? "turns" : "moves";
+                const unit = entry.game === "arimaa" ? (entry.moveCount === 1 ? "turn" : "turns") : (entry.moveCount === 1 ? "move" : "moves");
                 return `
                   <button type="button" class="saved-game-item" data-entry-id="${escapeHtml(entry.id)}">
                     <div class="saved-game-main">
@@ -1271,6 +1273,7 @@
     if (!hubSection) return;
 
     let confirmClearAll = false;
+    let confirmClearAllTimer = null;
     let statusNote = "";
     let offlineStatus = { checked: false, supported: Boolean(root.VaibhavPWA), ready: false, caching: false, progress: "" };
 
@@ -1324,7 +1327,7 @@
                   ? Storage.GAME_META[entry.game]
                   : { name: entry.game, icon: "🎮" };
                 const badge = outcomeBadge(entry);
-                const unit = entry.game === "arimaa" ? "turns" : "moves";
+                const unit = entry.game === "arimaa" ? (entry.moveCount === 1 ? "turn" : "turns") : (entry.moveCount === 1 ? "move" : "moves");
                 return `
                   <button type="button" class="saved-game-item hub-recent-item" data-game="${escapeHtml(entry.game)}" data-entry-id="${escapeHtml(entry.id)}">
                     <div class="saved-game-main">
@@ -1471,11 +1474,13 @@
           statusNote = res.ok
             ? `Imported backup successfully (${res.totalGames} saved games).`
             : res.error || "Import failed.";
+          clearTimeout(confirmClearAllTimer);
           confirmClearAll = false;
           renderHub();
         };
         reader.onerror = () => {
           statusNote = "Could not read backup file.";
+          clearTimeout(confirmClearAllTimer);
           confirmClearAll = false;
           renderHub();
         };
@@ -1486,9 +1491,18 @@
         if (!confirmClearAll) {
           confirmClearAll = true;
           statusNote = "Click 'Confirm Clear All' to erase all saved stats, history, and in-progress games.";
+          clearTimeout(confirmClearAllTimer);
+          confirmClearAllTimer = setTimeout(() => {
+            if (confirmClearAll) {
+              confirmClearAll = false;
+              statusNote = "";
+              renderHub();
+            }
+          }, 4000);
           renderHub();
           return;
         }
+        clearTimeout(confirmClearAllTimer);
         Storage.clearAllData();
         confirmClearAll = false;
         statusNote = "Cleared all local game data.";

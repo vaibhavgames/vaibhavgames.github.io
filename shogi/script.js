@@ -87,6 +87,7 @@
   let selectedSq = null;
   let selectedHandType = null;
   let pendingPromo = null;
+  let promoPrevFocusEl = null;
   let aiTimer = null;
   let aiThinking = false;
   let startedAt = Date.now();
@@ -123,7 +124,7 @@
         selectedSq = null;
         selectedHandType = null;
         renderBoard();
-        renderHands();
+        updateStatus();
       },
     });
   }
@@ -132,6 +133,7 @@
     if (!soundEnabled) return;
     try {
       audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
       const osc = audioCtx.createOscillator();
       const gain = audioCtx.createGain();
       osc.type = "triangle";
@@ -325,7 +327,7 @@
           selectedSq = null;
           selectedHandType = selectedHandType === type ? null : type;
           renderBoard();
-          renderHands();
+          updateStatus();
         });
       }
       container.appendChild(btn);
@@ -465,21 +467,30 @@
       selectedSq = null;
     }
     renderBoard();
+    updateStatus();
   }
 
   function openPromoDialog(promoMove, keepMove) {
     pendingPromo = { promoMove, keepMove };
+    promoPrevFocusEl = document.activeElement;
     promoDescEl.textContent = `Promote ${Engine.PIECE_NAMES[promoMove.pieceType]} to ${Engine.PIECE_NAMES[`+${promoMove.pieceType}`]}?`;
     promoModalEl.classList.remove("hidden");
+    promoYesBtn.focus();
   }
 
   function closePromoDialog() {
     pendingPromo = null;
     promoModalEl.classList.add("hidden");
+    const prev = promoPrevFocusEl;
+    promoPrevFocusEl = null;
+    if (prev && prev.isConnected && typeof prev.focus === "function") {
+      prev.focus();
+    }
   }
 
   function commitHumanMove(move) {
     if (!isHumanTurn()) return;
+    if (matchClock && matchClock.isEnabled() && !matchClock.flush()) return;
     const rec = Engine.makeMove(game, move, true);
     if (!rec) return;
     playKomaSound(Boolean(move.captured));
@@ -728,6 +739,7 @@
     closePromoDialog();
     clearTimeout(aiTimer);
     aiThinking = false;
+    if (resignConfirm) resignConfirm.reset();
     exitReplay();
     activeReplayEntry = entry;
     activeReplay = Replay.createReplayPlayer({
@@ -781,8 +793,25 @@
     if (e.target === promoModalEl) closePromoDialog();
   });
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && !promoModalEl.classList.contains("hidden")) {
+    if (promoModalEl.classList.contains("hidden")) return;
+    if (e.key === "Escape") {
       closePromoDialog();
+      return;
+    }
+    if (e.key === "Tab") {
+      const focusables = [promoYesBtn, promoNoBtn, promoCancelBtn].filter(Boolean);
+      if (focusables.length === 0) return;
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      if (e.shiftKey) {
+        if (document.activeElement === first || !promoModalEl.contains(document.activeElement)) {
+          e.preventDefault();
+          last.focus();
+        }
+      } else if (document.activeElement === last || !promoModalEl.contains(document.activeElement)) {
+        e.preventDefault();
+        first.focus();
+      }
     }
   });
 
@@ -822,7 +851,6 @@
     savePrefs();
     renderControls();
     renderBoard();
-    renderHands();
   }));
 
   undoBtn.addEventListener("click", handleUndo);
@@ -895,10 +923,18 @@
   syncSoundIcon();
   const params = new URLSearchParams(window.location.search);
   const replayId = params.get("replay");
+  let restoredReplay = false;
   if (replayId && Storage) {
     const entry = Storage.getHistory(GAME_ID).find((e) => e.id === replayId);
-    if (entry) startBoardReplay(entry);
-  } else if (Storage) {
+    if (entry) {
+      startBoardReplay(entry);
+      restoredReplay = Boolean(activeReplay);
+      if (restoredReplay && window.history && window.history.replaceState) {
+        window.history.replaceState({}, "", window.location.pathname);
+      }
+    }
+  }
+  if (!restoredReplay && Storage) {
     const active = Storage.getActiveGame(GAME_ID);
     if (active && active.hasProgress && !active.isFinished && active.game) {
       mode = active.mode === "pvp" ? "pvp" : "ai";

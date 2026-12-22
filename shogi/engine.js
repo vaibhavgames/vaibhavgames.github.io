@@ -584,7 +584,7 @@
       return evaluateState(board, hands, color);
     }
 
-    const legal = getLegalMovesForState(board, hands, color, false);
+    const legal = getLegalMovesForState(board, hands, color, true);
     if (legal.length === 0) {
       return -50000 - depth * 100;
     }
