@@ -190,6 +190,7 @@
       moveNumber,
       history: [],
       undoStack: [],
+      positionCounts: Object.create(null),
       lastMoveSquares: [],
       inCheck: false,
       isOver: false,
@@ -197,7 +198,14 @@
       endReason: null,
     };
     game.inCheck = isInCheck(game.board, game.turn);
+    game.positionCounts[repetitionKey(game)] = 1;
     return game;
+  }
+
+  function repetitionKey(game) {
+    const sfen = gameToSfen(game);
+    const sp = sfen.lastIndexOf(" ");
+    return sp > 0 ? sfen.slice(0, sp) : sfen;
   }
 
   function createGame() {
@@ -205,6 +213,12 @@
   }
 
   function cloneGame(game) {
+    const posCounts = Object.create(null);
+    if (game.positionCounts) {
+      for (const [k, v] of Object.entries(game.positionCounts)) {
+        posCounts[k] = v;
+      }
+    }
     return {
       board: game.board.map((p) => (p ? { ...p } : null)),
       hands: { b: game.hands.b.slice(), w: game.hands.w.slice() },
@@ -212,6 +226,7 @@
       moveNumber: game.moveNumber,
       history: game.history.slice(),
       undoStack: [],
+      positionCounts: posCounts,
       lastMoveSquares: game.lastMoveSquares.slice(),
       inCheck: game.inCheck,
       isOver: game.isOver,
@@ -496,6 +511,7 @@
     const usi = moveToUsi(move);
 
     if (recordUndo) {
+      const prevRepKey = repetitionKey(game);
       game.undoStack.push({
         board: game.board.map((p) => (p ? { ...p } : null)),
         hands: { b: game.hands.b.slice(), w: game.hands.w.slice() },
@@ -507,6 +523,7 @@
         winner: game.winner,
         endReason: game.endReason,
         historyLen: game.history.length,
+        prevRepKey,
       });
     }
 
@@ -517,11 +534,21 @@
     game.moveNumber += 1;
     game.inCheck = isInCheck(game.board, game.turn);
 
+    if (!game.positionCounts) game.positionCounts = Object.create(null);
+    const repKey = repetitionKey(game);
+    const repCount = (game.positionCounts[repKey] || 0) + 1;
+    game.positionCounts[repKey] = repCount;
+
     const oppLegal = getLegalMovesForState(game.board, game.hands, game.turn, true);
     if (oppLegal.length === 0) {
       game.isOver = true;
       game.winner = mover;
       game.endReason = game.inCheck ? "checkmate" : "stalemate";
+    } else if (repCount >= 4) {
+      // Sennichite (4-fold repetition) is a draw.
+      game.isOver = true;
+      game.winner = null;
+      game.endReason = "repetition";
     }
 
     return { mover, usi, move };
@@ -530,6 +557,11 @@
   function undoMove(game) {
     const prev = game.undoStack.pop();
     if (!prev) return false;
+    if (game.positionCounts) {
+      const curKey = repetitionKey(game);
+      if (game.positionCounts[curKey] > 1) game.positionCounts[curKey] -= 1;
+      else delete game.positionCounts[curKey];
+    }
     game.board = prev.board;
     game.hands = prev.hands;
     game.turn = prev.turn;
@@ -579,9 +611,34 @@
     return moves.slice(0, maxMoves);
   }
 
-  function negamax(board, hands, color, depth, alpha, beta, maxBranch) {
+  function rawPosKey(board, hands, color) {
+    let s = color;
+    for (let i = 0; i < 81; i += 1) {
+      const p = board[i];
+      if (!p) s += ".";
+      else s += (p.promoted ? "+" : "") + (p.color === "b" ? p.type : p.type.toLowerCase());
+    }
+    s += "|" + hands.b.join("") + "|" + hands.w.join("");
+    return s;
+  }
+
+  function negamax(board, hands, color, depth, alpha, beta, maxBranch, tt, ctx) {
+    if (ctx && (ctx.nodes++ & 31) === 0 && Date.now() >= ctx.deadline) {
+      ctx.aborted = true;
+      return 0;
+    }
     if (depth <= 0) {
       return evaluateState(board, hands, color);
+    }
+
+    const key = tt ? rawPosKey(board, hands, color) : null;
+    if (tt) {
+      const cached = tt.get(key);
+      if (cached && cached.depth >= depth) {
+        if (cached.flag === 0) return cached.score;
+        if (cached.flag === -1 && cached.score <= alpha) return cached.score;
+        if (cached.flag === 1 && cached.score >= beta) return cached.score;
+      }
     }
 
     const legal = getLegalMovesForState(board, hands, color, true);
@@ -591,17 +648,24 @@
 
     legal.sort((a, b) => scoreMoveHeuristic(b) - scoreMoveHeuristic(a));
     const ordered = depth >= 2 ? limitSearchMoves(legal, maxBranch) : legal;
+    const origAlpha = alpha;
     let best = -Infinity;
 
     for (let i = 0; i < ordered.length; i += 1) {
       const m = ordered[i];
       const cap = applyMoveRaw(board, hands, color, m);
-      const val = -negamax(board, hands, opponent(color), depth - 1, -beta, -alpha, Math.max(18, maxBranch - 8));
+      const val = -negamax(board, hands, opponent(color), depth - 1, -beta, -alpha, Math.max(18, maxBranch - 8), tt, ctx);
       undoMoveRaw(board, hands, color, m, cap);
+      if (ctx && ctx.aborted) return 0;
 
       if (val > best) best = val;
       if (val > alpha) alpha = val;
       if (alpha >= beta) break;
+    }
+
+    if (tt && tt.size < 60000) {
+      const flag = best <= origAlpha ? -1 : best >= beta ? 1 : 0;
+      tt.set(key, { depth, score: best, flag });
     }
     return best;
   }
@@ -619,23 +683,45 @@
 
     legal.sort((a, b) => scoreMoveHeuristic(b) - scoreMoveHeuristic(a));
     const branchCap = key === "8" ? 50 : key === "7" ? 38 : 30;
-    const candidates = limitSearchMoves(legal, Math.min(legal.length, branchCap + 10));
+    const maxDrops = cfg.maxDrops || 0;
+    let filtered = legal;
+    if (maxDrops > 0) {
+      let dropCount = 0;
+      filtered = legal.filter((m) => {
+        if (m.kind !== "drop") return true;
+        dropCount += 1;
+        return dropCount <= maxDrops;
+      });
+    }
+    const candidates = limitSearchMoves(filtered, Math.min(filtered.length, branchCap + 10));
 
     const board = game.board.map((p) => (p ? { ...p } : null));
     const hands = { b: game.hands.b.slice(), w: game.hands.w.slice() };
+    const budgetMs = key === "8" ? 450 : key === "7" ? 350 : 250;
+    const ctx = { deadline: Date.now() + budgetMs, aborted: false, nodes: 0 };
+    const tt = new Map();
 
-    const scored = [];
-    for (let i = 0; i < candidates.length; i += 1) {
-      const m = candidates[i];
-      const cap = applyMoveRaw(board, hands, game.turn, m);
-      const score = -negamax(board, hands, opponent(game.turn), cfg.depth - 1, -Infinity, Infinity, branchCap);
-      undoMoveRaw(board, hands, game.turn, m, cap);
-      scored.push({ move: m, score });
+    let bestPool = candidates.slice(0, Math.min(cfg.topPool, candidates.length));
+    const startDepth = cfg.depth > 2 ? 2 : cfg.depth;
+
+    for (let depth = startDepth; depth <= cfg.depth; depth += 1) {
+      ctx.aborted = false;
+      const scored = [];
+      for (let i = 0; i < candidates.length; i += 1) {
+        const m = candidates[i];
+        const cap = applyMoveRaw(board, hands, game.turn, m);
+        const score = -negamax(board, hands, opponent(game.turn), depth - 1, -Infinity, Infinity, branchCap, tt, ctx);
+        undoMoveRaw(board, hands, game.turn, m, cap);
+        if (ctx.aborted) break;
+        scored.push({ move: m, score });
+      }
+      if (ctx.aborted || scored.length === 0) break;
+      scored.sort((a, b) => b.score - a.score);
+      bestPool = scored.slice(0, Math.min(cfg.topPool, scored.length)).map((x) => x.move);
+      if (Date.now() >= ctx.deadline) break;
     }
 
-    scored.sort((a, b) => b.score - a.score);
-    const pool = scored.slice(0, Math.min(cfg.topPool, scored.length));
-    return pool[Math.floor(Math.random() * pool.length)].move;
+    return bestPool[Math.floor(Math.random() * bestPool.length)] || candidates[0];
   }
 
   function snapshotBoard(board) {
@@ -646,10 +732,37 @@
     });
   }
 
+  function cloneUndoEntry(u) {
+    if (!u || !Array.isArray(u.board) || u.board.length !== 81) return null;
+    return {
+      board: u.board.map((p) => (p ? { color: p.color === "w" ? "w" : "b", type: String(p.type), promoted: Boolean(p.promoted) } : null)),
+      hands: {
+        b: Array.isArray(u.hands?.b) ? u.hands.b.slice() : [],
+        w: Array.isArray(u.hands?.w) ? u.hands.w.slice() : [],
+      },
+      turn: u.turn === "w" ? "w" : "b",
+      moveNumber: Number.isFinite(u.moveNumber) && u.moveNumber > 0 ? u.moveNumber : 1,
+      lastMoveSquares: Array.isArray(u.lastMoveSquares) ? u.lastMoveSquares.slice() : [],
+      inCheck: Boolean(u.inCheck),
+      isOver: Boolean(u.isOver),
+      winner: u.winner || null,
+      endReason: u.endReason || null,
+      historyLen: Number.isFinite(u.historyLen) && u.historyLen >= 0 ? u.historyLen : 0,
+    };
+  }
+
   function serializeGame(game) {
+    const posCounts = {};
+    if (game.positionCounts) {
+      for (const [k, v] of Object.entries(game.positionCounts)) {
+        if (Number.isFinite(v) && v > 0) posCounts[k] = v;
+      }
+    }
     return {
       sfen: gameToSfen(game),
       history: game.history.slice(),
+      undoStack: Array.isArray(game.undoStack) ? game.undoStack.slice(-30).map(cloneUndoEntry).filter(Boolean) : [],
+      positionCounts: posCounts,
       lastMoveSquares: game.lastMoveSquares.slice(),
       isOver: game.isOver,
       winner: game.winner,
@@ -661,6 +774,15 @@
     if (!raw || !raw.sfen) return createGame();
     const g = createGameFromSfen(raw.sfen);
     g.history = Array.isArray(raw.history) ? raw.history.slice() : [];
+    g.undoStack = Array.isArray(raw.undoStack) ? raw.undoStack.slice(-30).map(cloneUndoEntry).filter(Boolean) : [];
+    g.positionCounts = Object.create(null);
+    if (raw.positionCounts && typeof raw.positionCounts === "object") {
+      for (const [k, v] of Object.entries(raw.positionCounts)) {
+        if (Number.isFinite(v) && v > 0) g.positionCounts[k] = v;
+      }
+    } else {
+      g.positionCounts[repetitionKey(g)] = 1;
+    }
     g.lastMoveSquares = Array.isArray(raw.lastMoveSquares) ? raw.lastMoveSquares.slice() : [];
     g.isOver = Boolean(raw.isOver);
     g.winner = raw.winner || null;

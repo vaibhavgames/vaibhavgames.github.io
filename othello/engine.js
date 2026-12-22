@@ -328,29 +328,59 @@
     return moves.slice().sort((a, b) => POS_WEIGHTS[b.sq] - POS_WEIGHTS[a.sq]);
   }
 
-  function negamax(board, color, depth, alpha, beta, exactMode, passedPrev) {
+  function boardKey(board, color, passedPrev) {
+    let s = color + (passedPrev ? "1" : "0");
+    for (let i = 0; i < 64; i += 1) {
+      s += board[i] || ".";
+    }
+    return s;
+  }
+
+  function negamax(board, color, depth, alpha, beta, exactMode, passedPrev, tt, ctx) {
+    if (ctx && (ctx.nodes++ & 1023) === 0 && Date.now() >= ctx.deadline) {
+      ctx.aborted = true;
+      return 0;
+    }
+
     const legal = getLegalMovesForBoard(board, color);
     if (legal.length === 0) {
       if (passedPrev) {
         return evaluateEndgame(board, color);
       }
-      return -negamax(board, opponent(color), depth, -beta, -alpha, exactMode, true);
+      return -negamax(board, opponent(color), depth, -beta, -alpha, exactMode, true, tt, ctx);
     }
 
     if (depth <= 0) {
       return exactMode ? evaluateEndgame(board, color) : evaluateBoard(board, color);
     }
 
+    const key = tt ? boardKey(board, color, passedPrev) : null;
+    if (tt) {
+      const cached = tt.get(key);
+      if (cached && cached.depth >= depth && cached.exact === exactMode) {
+        if (cached.flag === 0) return cached.score;
+        if (cached.flag === -1 && cached.score <= alpha) return cached.score;
+        if (cached.flag === 1 && cached.score >= beta) return cached.score;
+      }
+    }
+
+    const origAlpha = alpha;
     const ordered = orderMoves(legal);
     let best = -Infinity;
 
     for (let i = 0; i < ordered.length; i += 1) {
       const m = ordered[i];
       const next = applyOnCopy(board, m.sq, m.flips, color);
-      const val = -negamax(next, opponent(color), depth - 1, -beta, -alpha, exactMode, false);
+      const val = -negamax(next, opponent(color), depth - 1, -beta, -alpha, exactMode, false, tt, ctx);
+      if (ctx && ctx.aborted) return 0;
       if (val > best) best = val;
       if (val > alpha) alpha = val;
       if (alpha >= beta) break;
+    }
+
+    if (tt && tt.size < 100000) {
+      const flag = best <= origAlpha ? -1 : best >= beta ? 1 : 0;
+      tt.set(key, { depth, score: best, flag, exact: exactMode });
     }
     return best;
   }
@@ -368,25 +398,58 @@
 
     const { empty } = countDiscs(game.board);
     const exactMode = cfg.endgameSolve > 0 && empty <= cfg.endgameSolve;
-    const depth = exactMode ? empty : cfg.depth;
+    const maxDepth = exactMode ? empty : cfg.depth;
+    const budgetMs = Number(key) >= 8 ? 450 : Number(key) >= 7 ? 320 : 250;
+    const ctx = { deadline: Date.now() + budgetMs, aborted: false, nodes: 0 };
+    const tt = new Map();
 
     const ordered = orderMoves(legal);
-    let bestScore = -Infinity;
-    let bestMoves = [];
+    let bestMoves = [ordered[0]];
+    const startDepth = maxDepth > 4 ? Math.min(4, maxDepth) : maxDepth;
 
-    for (let i = 0; i < ordered.length; i += 1) {
-      const m = ordered[i];
-      const next = applyOnCopy(game.board, m.sq, m.flips, game.turn);
-      const score = -negamax(next, opponent(game.turn), depth - 1, -Infinity, Infinity, exactMode, false);
-      if (score > bestScore + 1e-6) {
-        bestScore = score;
-        bestMoves = [m];
-      } else if (Math.abs(score - bestScore) <= 1e-6) {
-        bestMoves.push(m);
+    for (let depth = startDepth; depth <= maxDepth; depth += 1) {
+      const isExactIter = exactMode && depth === empty;
+      ctx.aborted = false;
+      let alpha = -Infinity;
+      let bestScore = -Infinity;
+      let iterMoves = [];
+
+      for (let i = 0; i < ordered.length; i += 1) {
+        const m = ordered[i];
+        const next = applyOnCopy(game.board, m.sq, m.flips, game.turn);
+        // Tightened alpha search after first move when we only need the best move(s).
+        const score = -negamax(next, opponent(game.turn), depth - 1, -Infinity, -(alpha - 1e-5), isExactIter, false, tt, ctx);
+        if (ctx.aborted) break;
+        if (score > bestScore + 1e-6) {
+          bestScore = score;
+          alpha = score;
+          iterMoves = [m];
+        } else if (Math.abs(score - bestScore) <= 1e-6) {
+          iterMoves.push(m);
+        }
       }
+
+      if (ctx.aborted) break;
+      if (iterMoves.length > 0) bestMoves = iterMoves;
+      if (Date.now() >= ctx.deadline) break;
     }
 
     return bestMoves[Math.floor(Math.random() * bestMoves.length)] || ordered[0];
+  }
+
+  function cloneUndoEntry(u) {
+    if (!u || !Array.isArray(u.board) || u.board.length !== 64) return null;
+    return {
+      board: u.board.slice(),
+      turn: u.turn === "w" ? "w" : "b",
+      consecutivePasses: Number.isFinite(u.consecutivePasses) ? u.consecutivePasses : 0,
+      lastMove: Number.isInteger(u.lastMove) ? u.lastMove : null,
+      lastFlips: Array.isArray(u.lastFlips) ? u.lastFlips.slice() : [],
+      isOver: Boolean(u.isOver),
+      winner: u.winner || null,
+      endReason: u.endReason || null,
+      historyLen: Number.isFinite(u.historyLen) && u.historyLen >= 0 ? u.historyLen : 0,
+    };
   }
 
   function serializeGame(game) {
@@ -394,6 +457,7 @@
       board: game.board.slice(),
       turn: game.turn,
       history: game.history.slice(),
+      undoStack: Array.isArray(game.undoStack) ? game.undoStack.slice(-120).map(cloneUndoEntry).filter(Boolean) : [],
       consecutivePasses: game.consecutivePasses,
       lastMove: game.lastMove,
       lastFlips: game.lastFlips.slice(),
@@ -411,7 +475,7 @@
       board: raw.board.slice(),
       turn: raw.turn === "w" ? "w" : "b",
       history: Array.isArray(raw.history) ? raw.history.slice() : [],
-      undoStack: [],
+      undoStack: Array.isArray(raw.undoStack) ? raw.undoStack.slice(-120).map(cloneUndoEntry).filter(Boolean) : [],
       consecutivePasses: Number.isFinite(raw.consecutivePasses) ? raw.consecutivePasses : 0,
       lastMove: Number.isInteger(raw.lastMove) ? raw.lastMove : null,
       lastFlips: Array.isArray(raw.lastFlips) ? raw.lastFlips.slice() : [],

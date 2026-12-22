@@ -396,12 +396,26 @@
     return bestCols[Math.floor(Math.random() * bestCols.length)] ?? legal[0];
   }
 
+  function cloneUndoEntry(u) {
+    if (!u || !Number.isInteger(u.sq) || !Number.isInteger(u.col) || !Number.isInteger(u.row)) return null;
+    if (u.sq < 0 || u.sq >= CELLS || u.col < 0 || u.col >= COLS || u.row < 0 || u.row >= ROWS) return null;
+    return {
+      sq: u.sq,
+      col: u.col,
+      row: u.row,
+      prevTurn: u.prevTurn === "y" ? "y" : "r",
+      prevLastMove: Number.isInteger(u.prevLastMove) ? u.prevLastMove : null,
+      prevHistoryLen: Number.isFinite(u.prevHistoryLen) && u.prevHistoryLen >= 0 ? u.prevHistoryLen : 0,
+    };
+  }
+
   function serializeGame(game) {
     return {
       board: game.board.slice(),
       heights: game.heights.slice(),
       turn: game.turn,
       history: game.history.slice(),
+      undoStack: Array.isArray(game.undoStack) ? game.undoStack.slice(-CELLS).map(cloneUndoEntry).filter(Boolean) : [],
       lastMove: game.lastMove,
       winLine: game.winLine.slice(),
       isOver: game.isOver,
@@ -436,7 +450,7 @@
       heights: validHeights ? raw.heights.slice() : computeHeightsFromBoard(board),
       turn: raw.turn === "y" ? "y" : "r",
       history: Array.isArray(raw.history) ? raw.history.slice() : [],
-      undoStack: [],
+      undoStack: Array.isArray(raw.undoStack) ? raw.undoStack.slice(-CELLS).map(cloneUndoEntry).filter(Boolean) : [],
       lastMove: Number.isInteger(raw.lastMove) ? raw.lastMove : null,
       winLine: Array.isArray(raw.winLine) ? raw.winLine.slice() : [],
       isOver: Boolean(raw.isOver),

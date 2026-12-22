@@ -37,7 +37,6 @@
   width: 100%;
   aspect-ratio: 1 / 1;
   display: grid;
-  grid-template-columns: repeat(8, 1fr);
   grid-template-rows: repeat(8, 1fr);
   background: #144d2e;
   border: 2px solid #0d361f;
@@ -45,6 +44,12 @@
   gap: 1.5px;
   padding: 2px;
   box-shadow: var(--shadow-board);
+}
+
+.othello-row {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 1.5px;
 }
 
 .othello-sq {

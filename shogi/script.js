@@ -365,6 +365,9 @@
 
     const frag = document.createDocumentFragment();
     for (let vr = 0; vr < 9; vr += 1) {
+      const rowEl = document.createElement("div");
+      rowEl.className = "shogi-row";
+      rowEl.setAttribute("role", "row");
       for (let vc = 0; vc < 9; vc += 1) {
         const r = flipped ? 8 - vr : vr;
         const c = flipped ? 8 - vc : vc;
@@ -414,7 +417,29 @@
         if (!frame) {
           btn.addEventListener("click", () => handleSquareClick(sq));
         }
-        frag.appendChild(btn);
+        rowEl.appendChild(btn);
+      }
+      frag.appendChild(rowEl);
+    }
+
+    const coordsTopEl = document.getElementById("shogi-coords-top");
+    const coordsRightEl = document.getElementById("shogi-coords-right");
+    if (coordsTopEl) {
+      coordsTopEl.innerHTML = "";
+      for (let vc = 0; vc < 9; vc += 1) {
+        const c = flipped ? 8 - vc : vc;
+        const span = document.createElement("span");
+        span.textContent = String(9 - c);
+        coordsTopEl.appendChild(span);
+      }
+    }
+    if (coordsRightEl) {
+      coordsRightEl.innerHTML = "";
+      for (let vr = 0; vr < 9; vr += 1) {
+        const r = flipped ? 8 - vr : vr;
+        const span = document.createElement("span");
+        span.textContent = Engine.RANKS[r];
+        coordsRightEl.appendChild(span);
       }
     }
 
@@ -422,7 +447,10 @@
     boardEl.appendChild(frag);
     renderStrips();
     renderHands(frame);
-    if (BoardNav && focusSq !== null) BoardNav.restoreBoardFocus(boardEl, focusSq);
+    if (BoardNav) {
+      if (focusSq !== null) BoardNav.restoreBoardFocus(boardEl, focusSq);
+      else BoardNav.syncRovingTabindex(boardEl);
+    }
   }
 
   function handleSquareClick(sq) {
@@ -574,7 +602,9 @@
         : `${name(winner)} wins`;
       return `Time out — ${label}`;
     }
-    if (!game.winner) return "Draw";
+    if (!game.winner) {
+      return game.endReason === "repetition" ? "Draw — Sennichite (4-fold repetition)" : "Draw";
+    }
     const reasonLabel = game.endReason === "stalemate" ? "No legal moves" : "Checkmate";
     if (mode === "ai") {
       return `${reasonLabel} — ${game.winner === humanColor ? "You win" : "AI wins"}`;

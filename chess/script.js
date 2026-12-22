@@ -1406,6 +1406,61 @@
     }
   }
 
+  let fallbackWorker = null;
+  let fallbackWorkerFailed = false;
+  let fallbackReqId = 0;
+  const fallbackPending = new Map();
+
+  function ensureFallbackWorker() {
+    if (fallbackWorker) return fallbackWorker;
+    if (fallbackWorkerFailed || typeof Worker === "undefined") return null;
+    try {
+      fallbackWorker = new Worker("fallback-worker.js");
+      fallbackWorker.onmessage = (e) => {
+        const m = e.data;
+        if (!m || !fallbackPending.has(m.id)) return;
+        const p = fallbackPending.get(m.id);
+        fallbackPending.delete(m.id);
+        if (m.type === "error") p.reject(new Error(m.message || "Fallback worker error"));
+        else p.resolve(m.uci || null);
+      };
+      fallbackWorker.onerror = (err) => {
+        fallbackWorkerFailed = true;
+        if (fallbackWorker) {
+          fallbackWorker.terminate();
+          fallbackWorker = null;
+        }
+        for (const p of fallbackPending.values()) p.reject(err);
+        fallbackPending.clear();
+      };
+      return fallbackWorker;
+    } catch {
+      fallbackWorkerFailed = true;
+      return null;
+    }
+  }
+
+  function queryFallbackBestMove(game, levelKey) {
+    const worker = ensureFallbackWorker();
+    if (!worker) return Promise.reject(new Error("Fallback worker unavailable"));
+    return new Promise((resolve, reject) => {
+      const id = ++fallbackReqId;
+      fallbackPending.set(id, { resolve, reject });
+      try {
+        worker.postMessage({
+          type: "choose_move",
+          id,
+          fen: Engine.gameToFen(game),
+          positionCounts: Object.assign({}, game.positionCounts || {}),
+          level: levelKey,
+        });
+      } catch (err) {
+        fallbackPending.delete(id);
+        reject(err);
+      }
+    });
+  }
+
   function scheduleAiIfNeeded() {
     if (
       state.replay ||
@@ -1434,7 +1489,17 @@
         if (mySeq !== aiSearchSeq) return;
         move = Engine.uciToMove(state.game, uci);
       } catch {
-        // Fallback to built-in JS engine (e.g. file:// protocol)
+        // Fallback to built-in JS engine worker (e.g. file:// protocol or WASM failure)
+      }
+      if (mySeq !== aiSearchSeq) return;
+      if (!move) {
+        try {
+          const fallbackUci = await queryFallbackBestMove(state.game, levelKey);
+          if (mySeq !== aiSearchSeq) return;
+          move = Engine.uciToMove(state.game, fallbackUci);
+        } catch {
+          // Final main-thread fallback if Web Worker API is unavailable
+        }
       }
       if (mySeq !== aiSearchSeq) return;
       if (!move) {

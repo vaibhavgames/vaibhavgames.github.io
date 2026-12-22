@@ -588,19 +588,35 @@ test("Browser E2E: Hub lazy-loading, global sound sync, WASM AIs, clocks, Arimaa
       "Cached Stockfish WASM should be served cache-first without re-fetching from server"
     );
 
-    // 7. Smoke-test the 4 new games (Othello, Connect Four, Shogi, Go).
+    // 7. Smoke-test Othello, Connect Four, Shogi, Go (ARIA rows, roving tabindex, coords, mobile overflow).
     await browser.goto(`${srv.baseUrl}/othello/`);
-    assert.equal(await browser.evaluate('document.querySelectorAll("#board .othello-sq").length'), 64);
+    assert.equal(await browser.evaluate('document.querySelectorAll("#board [role=row]").length'), 8);
+    assert.equal(await browser.evaluate('document.querySelectorAll("#board [role=gridcell]").length'), 64);
+    assert.equal(await browser.evaluate('document.querySelectorAll("#board [tabindex=\'0\']").length'), 1);
     await browser.evaluate('document.querySelector("#board .othello-sq.legal").click()');
     await browser.waitFor('document.getElementById("move-count").textContent === "2 moves"', 10000, "Othello AI reply");
 
     await browser.goto(`${srv.baseUrl}/connect-four/`);
-    assert.equal(await browser.evaluate('document.querySelectorAll("#board .c4-slot").length'), 42);
+    assert.equal(await browser.evaluate('document.querySelectorAll("#board [role=row]").length'), 6);
+    assert.equal(await browser.evaluate('document.querySelectorAll("#board [role=gridcell]").length'), 42);
+    assert.equal(await browser.evaluate('document.querySelectorAll("#board [tabindex=\'0\']").length'), 1);
+    assert.equal(await browser.evaluate('Boolean(window.VaibhavBoardNav)'), true);
     await browser.evaluate('document.querySelector(\'#col-headers [data-col="3"]\').click()');
     await browser.waitFor('document.getElementById("move-count").textContent === "2 moves"', 10000, "Connect Four AI reply");
 
     await browser.goto(`${srv.baseUrl}/shogi/`);
-    assert.equal(await browser.evaluate('document.querySelectorAll("#board .shogi-sq").length'), 81);
+    assert.equal(await browser.evaluate('document.querySelectorAll("#board [role=row]").length'), 9);
+    assert.equal(await browser.evaluate('document.querySelectorAll("#board [role=gridcell]").length'), 81);
+    assert.equal(await browser.evaluate('document.querySelectorAll("#board [tabindex=\'0\']").length'), 1);
+    assert.equal(await browser.evaluate('document.querySelectorAll("#shogi-coords-top span").length'), 9);
+    assert.equal(await browser.evaluate('document.querySelectorAll("#shogi-coords-right span").length'), 9);
+    await browser.setViewport(375, 812, true);
+    assert.equal(
+      await browser.evaluate("document.documentElement.scrollWidth > document.documentElement.clientWidth"),
+      false,
+      "Shogi with coordinates should have no horizontal overflow on mobile"
+    );
+    await browser.setViewport(1280, 820, false);
     await browser.evaluate(`(() => {
       const sqs = document.querySelectorAll("#board .shogi-sq");
       const pawn = Array.from(sqs).find((el) => (el.getAttribute("aria-label") || "").startsWith("7g,"));
@@ -611,9 +627,30 @@ test("Browser E2E: Hub lazy-loading, global sound sync, WASM AIs, clocks, Arimaa
     await browser.waitFor('document.getElementById("move-count").textContent === "2 moves"', 10000, "Shogi AI reply");
 
     await browser.goto(`${srv.baseUrl}/go/`);
-    assert.equal(await browser.evaluate('document.querySelectorAll("#board .go-pt").length'), 81);
+    assert.equal(await browser.evaluate('document.querySelectorAll("#board [role=row]").length'), 9);
+    assert.equal(await browser.evaluate('document.querySelectorAll("#board [role=gridcell]").length'), 81);
+    assert.equal(await browser.evaluate('document.querySelectorAll("#board [tabindex=\'0\']").length'), 1);
+    assert.equal(await browser.evaluate('document.querySelectorAll("#go-coords-top span").length'), 9);
+    assert.equal(await browser.evaluate('document.querySelectorAll("#go-coords-left span").length'), 9);
+    await browser.evaluate('document.querySelector(\'[data-size="13"]\').click()');
+    await browser.setViewport(375, 812, true);
+    assert.equal(
+      await browser.evaluate("document.documentElement.scrollWidth > document.documentElement.clientWidth"),
+      false,
+      "Go 13x13 with coordinates should have no horizontal overflow on mobile"
+    );
+    await browser.setViewport(1280, 820, false);
+    await browser.evaluate('document.querySelector(\'[data-size="9"]\').click()');
     await browser.evaluate('document.querySelector(\'[aria-label^="E5,"]\').click()');
     await browser.waitFor('document.getElementById("move-count").textContent === "2 moves"', 10000, "Go AI reply");
+
+    // Verify Chess fallback worker is precached in SW.
+    const hasFallbackWorker = await browser.evaluate(`(async () => {
+      const cache = await caches.open(${JSON.stringify(expectedCacheName)});
+      const resp = await cache.match(new URL("../chess/fallback-worker.js", location.href).href);
+      return Boolean(resp);
+    })()`);
+    assert.equal(hasFallbackWorker, true, "SW should precache chess/fallback-worker.js");
 
     assert.deepEqual(browser.getErrors(), [], `Expected zero browser errors, got: ${browser.getErrors().join("; ")}`);
   } catch (err) {

@@ -303,64 +303,94 @@
     const isScoring = !frame && game.phase === "scoring";
 
     const frag = document.createDocumentFragment();
-    for (let sq = 0; sq < size * size; sq += 1) {
-      const { row, col } = Engine.sqToCoords(sq, size);
-      const stone = board[sq];
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.dataset.square = String(sq);
-      btn.setAttribute("role", "gridcell");
+    for (let row = 0; row < size; row += 1) {
+      const rowEl = document.createElement("div");
+      rowEl.className = "go-row";
+      rowEl.setAttribute("role", "row");
+      for (let col = 0; col < size; col += 1) {
+        const sq = row * size + col;
+        const stone = board[sq];
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.dataset.square = String(sq);
+        btn.setAttribute("role", "gridcell");
 
-      const classes = ["go-pt"];
-      if (row === 0) classes.push("edge-top");
-      if (row === size - 1) classes.push("edge-bottom");
-      if (col === 0) classes.push("edge-left");
-      if (col === size - 1) classes.push("edge-right");
-      if (stone) classes.push(`has-${stone}`);
-      if ((canPlay && !stone) || (isScoring && stone)) classes.push("clickable");
-      btn.className = classes.join(" ");
+        const classes = ["go-pt"];
+        if (row === 0) classes.push("edge-top");
+        if (row === size - 1) classes.push("edge-bottom");
+        if (col === 0) classes.push("edge-left");
+        if (col === size - 1) classes.push("edge-right");
+        if (stone) classes.push(`has-${stone}`);
+        if ((canPlay && !stone) || (isScoring && stone)) classes.push("clickable");
+        btn.className = classes.join(" ");
 
-      const coord = Engine.sqToCoord(sq, size);
-      btn.setAttribute("aria-label", `${coord}, ${stone === "b" ? "Black stone" : stone === "w" ? "White stone" : "empty"}`);
+        const coord = Engine.sqToCoord(sq, size);
+        btn.setAttribute("aria-label", `${coord}, ${stone === "b" ? "Black stone" : stone === "w" ? "White stone" : "empty"}`);
 
-      if (!stone && hoshiSet.has(sq)) {
-        const dot = document.createElement("span");
-        dot.className = "go-hoshi";
-        btn.appendChild(dot);
-      }
-
-      if (stone) {
-        const stEl = document.createElement("span");
-        stEl.className = `go-stone ${stone}${deadSet.has(sq) ? " dead" : ""}`;
-        btn.appendChild(stEl);
-        if (sq === lastMove) {
-          const lm = document.createElement("span");
-          lm.className = "go-last-dot";
-          btn.appendChild(lm);
+        if (!stone && hoshiSet.has(sq)) {
+          const dot = document.createElement("span");
+          dot.className = "go-hoshi";
+          btn.appendChild(dot);
         }
-      } else {
-        if (terrArr && terrArr[sq]) {
-          const tm = document.createElement("span");
-          tm.className = `go-terr-mark ${terrArr[sq]}`;
-          btn.appendChild(tm);
-        } else if (canPlay) {
-          const ghost = document.createElement("span");
-          ghost.className = `go-ghost ${game.turn}`;
-          btn.appendChild(ghost);
-        }
-      }
 
-      if (!frame) {
-        btn.addEventListener("click", () => handlePointClick(sq));
+        if (stone) {
+          const stEl = document.createElement("span");
+          stEl.className = `go-stone ${stone}${deadSet.has(sq) ? " dead" : ""}`;
+          btn.appendChild(stEl);
+          if (sq === lastMove) {
+            const lm = document.createElement("span");
+            lm.className = "go-last-dot";
+            btn.appendChild(lm);
+          }
+        } else {
+          if (terrArr && terrArr[sq]) {
+            const tm = document.createElement("span");
+            tm.className = `go-terr-mark ${terrArr[sq]}`;
+            btn.appendChild(tm);
+          } else if (canPlay) {
+            const ghost = document.createElement("span");
+            ghost.className = `go-ghost ${game.turn}`;
+            btn.appendChild(ghost);
+          }
+        }
+
+        if (!frame) {
+          btn.addEventListener("click", () => handlePointClick(sq));
+        }
+        rowEl.appendChild(btn);
       }
-      frag.appendChild(btn);
+      frag.appendChild(rowEl);
+    }
+
+    const coordsTopEl = document.getElementById("go-coords-top");
+    const coordsLeftEl = document.getElementById("go-coords-left");
+    if (coordsTopEl) {
+      coordsTopEl.className = `go-coords-top size-${size}`;
+      coordsTopEl.innerHTML = "";
+      for (let col = 0; col < size; col += 1) {
+        const span = document.createElement("span");
+        span.textContent = Engine.COLS[col];
+        coordsTopEl.appendChild(span);
+      }
+    }
+    if (coordsLeftEl) {
+      coordsLeftEl.className = `go-coords-left size-${size}`;
+      coordsLeftEl.innerHTML = "";
+      for (let row = 0; row < size; row += 1) {
+        const span = document.createElement("span");
+        span.textContent = String(size - row);
+        coordsLeftEl.appendChild(span);
+      }
     }
 
     boardEl.innerHTML = "";
     boardEl.appendChild(frag);
     renderStrips(caps);
     renderScoringPanel();
-    if (BoardNav && focusSq !== null) BoardNav.restoreBoardFocus(boardEl, focusSq);
+    if (BoardNav) {
+      if (focusSq !== null) BoardNav.restoreBoardFocus(boardEl, focusSq);
+      else BoardNav.syncRovingTabindex(boardEl);
+    }
   }
 
   function renderHistory() {
@@ -492,7 +522,7 @@
     if (game.board[sq] !== null) return;
     const rec = Engine.makeMove(game, sq, true);
     if (!rec) {
-      showHint("Illegal move (suicide or ko rule).");
+      showHint("Illegal move (suicide or ko/superko rule).");
       return;
     }
     showHint(rec.captured.length > 0 ? `Captured ${rec.captured.length} stone${rec.captured.length === 1 ? "" : "s"}!` : "");

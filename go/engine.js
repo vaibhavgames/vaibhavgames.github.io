@@ -76,16 +76,18 @@
 
   function createGame(size = 9) {
     const validSize = size === 13 ? 13 : 9;
+    const board = Array(validSize * validSize).fill(null);
     return {
       size: validSize,
       komi: KOMI,
-      board: Array(validSize * validSize).fill(null),
+      board,
       turn: "b",
       captures: { b: 0, w: 0 },
       history: [],
       undoStack: [],
       consecutivePasses: 0,
       prevBoardKey: null,
+      positionKeys: [boardKey(board)],
       lastMove: null,
       phase: "playing", // "playing" | "scoring" | "finished"
       deadStones: [],
@@ -107,6 +109,7 @@
       undoStack: [],
       consecutivePasses: game.consecutivePasses,
       prevBoardKey: game.prevBoardKey,
+      positionKeys: Array.isArray(game.positionKeys) ? game.positionKeys.slice() : [],
       lastMove: game.lastMove,
       phase: game.phase,
       deadStones: game.deadStones.slice(),
@@ -119,48 +122,67 @@
 
   function getGroupAndLiberties(board, startSq, size) {
     const color = board[startSq];
-    if (!color) return { stones: [], liberties: 0, libertySet: new Set() };
+    if (!color) return { stones: [], liberties: 0 };
 
-    const visited = new Set([startSq]);
+    const total = size * size;
+    const visited = new Uint8Array(total);
+    const libSeen = new Uint8Array(total);
+    visited[startSq] = 1;
     const stack = [startSq];
     const stones = [];
-    const libertySet = new Set();
+    let liberties = 0;
 
     while (stack.length > 0) {
       const sq = stack.pop();
       stones.push(sq);
-      const neigh = getNeighbors(sq, size);
-      for (let i = 0; i < neigh.length; i += 1) {
-        const n = neigh[i];
+      const r = Math.floor(sq / size);
+      const c = sq % size;
+      if (r > 0) {
+        const n = sq - size;
         const v = board[n];
-        if (v === null) {
-          libertySet.add(n);
-        } else if (v === color && !visited.has(n)) {
-          visited.add(n);
-          stack.push(n);
-        }
+        if (v === null) { if (!libSeen[n]) { libSeen[n] = 1; liberties += 1; } }
+        else if (v === color && !visited[n]) { visited[n] = 1; stack.push(n); }
+      }
+      if (r < size - 1) {
+        const n = sq + size;
+        const v = board[n];
+        if (v === null) { if (!libSeen[n]) { libSeen[n] = 1; liberties += 1; } }
+        else if (v === color && !visited[n]) { visited[n] = 1; stack.push(n); }
+      }
+      if (c > 0) {
+        const n = sq - 1;
+        const v = board[n];
+        if (v === null) { if (!libSeen[n]) { libSeen[n] = 1; liberties += 1; } }
+        else if (v === color && !visited[n]) { visited[n] = 1; stack.push(n); }
+      }
+      if (c < size - 1) {
+        const n = sq + 1;
+        const v = board[n];
+        if (v === null) { if (!libSeen[n]) { libSeen[n] = 1; liberties += 1; } }
+        else if (v === color && !visited[n]) { visited[n] = 1; stack.push(n); }
       }
     }
 
-    return { stones, liberties: libertySet.size, libertySet };
+    return { stones, liberties };
   }
 
-  function tryPlaceStone(board, sq, color, size, koKey = null) {
+  function tryPlaceStone(board, sq, color, size, koKey = null, superkoKeys = null) {
     if (sq < 0 || sq >= size * size || board[sq] !== null) return null;
     const next = board.slice();
     next[sq] = color;
     const opp = opponent(color);
     const captured = [];
     const neigh = getNeighbors(sq, size);
-    const checked = new Set();
+    const checked = new Uint8Array(size * size);
 
     for (let i = 0; i < neigh.length; i += 1) {
       const n = neigh[i];
-      if (next[n] !== opp || checked.has(n)) continue;
+      if (next[n] !== opp || checked[n]) continue;
       const grp = getGroupAndLiberties(next, n, size);
-      for (const s of grp.stones) checked.add(s);
+      for (let j = 0; j < grp.stones.length; j += 1) checked[grp.stones[j]] = 1;
       if (grp.liberties === 0) {
-        for (const s of grp.stones) {
+        for (let j = 0; j < grp.stones.length; j += 1) {
+          const s = grp.stones[j];
           next[s] = null;
           captured.push(s);
         }
@@ -172,21 +194,24 @@
 
     const key = boardKey(next);
     if (koKey && key === koKey) return null; // Simple Ko forbidden
+    if (superkoKeys && superkoKeys.has(key)) return null; // Positional superko forbidden
 
     return { board: next, captured, liberties: ownGrp.liberties, key };
   }
 
   function isLegalMove(game, sq, color = game.turn) {
     if (game.isOver || game.phase !== "playing") return false;
-    return tryPlaceStone(game.board, sq, color, game.size, game.prevBoardKey) !== null;
+    const sk = Array.isArray(game.positionKeys) && game.positionKeys.length > 0 ? new Set(game.positionKeys) : null;
+    return tryPlaceStone(game.board, sq, color, game.size, game.prevBoardKey, sk) !== null;
   }
 
   function getLegalMoves(game, color = game.turn) {
     if (game.isOver || game.phase !== "playing") return [];
     const moves = [];
     const total = game.size * game.size;
+    const sk = Array.isArray(game.positionKeys) && game.positionKeys.length > 0 ? new Set(game.positionKeys) : null;
     for (let sq = 0; sq < total; sq += 1) {
-      if (game.board[sq] === null && isLegalMove(game, sq, color)) {
+      if (game.board[sq] === null && tryPlaceStone(game.board, sq, color, game.size, game.prevBoardKey, sk) !== null) {
         moves.push(sq);
       }
     }
@@ -283,6 +308,7 @@
       captures: { b: game.captures.b, w: game.captures.w },
       consecutivePasses: game.consecutivePasses,
       prevBoardKey: game.prevBoardKey,
+      positionKeysLen: Array.isArray(game.positionKeys) ? game.positionKeys.length : 0,
       lastMove: game.lastMove,
       phase: game.phase,
       deadStones: game.deadStones.slice(),
@@ -297,13 +323,16 @@
   function makeMove(game, sq, recordUndo = true) {
     if (game.isOver || game.phase !== "playing") return null;
     const curKey = boardKey(game.board);
-    const res = tryPlaceStone(game.board, sq, game.turn, game.size, game.prevBoardKey);
+    const sk = Array.isArray(game.positionKeys) && game.positionKeys.length > 0 ? new Set(game.positionKeys) : null;
+    const res = tryPlaceStone(game.board, sq, game.turn, game.size, game.prevBoardKey, sk);
     if (!res) return null;
 
     if (recordUndo) pushUndo(game);
     const mover = game.turn;
     game.board = res.board;
     game.prevBoardKey = curKey;
+    if (!Array.isArray(game.positionKeys)) game.positionKeys = [curKey];
+    game.positionKeys.push(res.key);
     game.captures[mover] += res.captured.length;
     game.lastMove = sq;
     game.consecutivePasses = 0;
@@ -373,6 +402,9 @@
     game.captures = prev.captures;
     game.consecutivePasses = prev.consecutivePasses;
     game.prevBoardKey = prev.prevBoardKey;
+    if (Array.isArray(game.positionKeys) && Number.isFinite(prev.positionKeysLen)) {
+      game.positionKeys.length = Math.min(game.positionKeys.length, prev.positionKeysLen);
+    }
     game.lastMove = prev.lastMove;
     game.phase = prev.phase;
     game.deadStones = prev.deadStones;
@@ -521,18 +553,26 @@
     const candidates = scored.slice(0, Math.min(cfg.candidates, scored.length));
     const perCand = Math.max(2, Math.floor(cfg.playouts / candidates.length));
     const curKey = boardKey(game.board);
+    const sk = Array.isArray(game.positionKeys) && game.positionKeys.length > 0 ? new Set(game.positionKeys) : null;
+    const budgetMs = key === "8" ? 450 : key === "7" ? 350 : 250;
+    const deadline = Date.now() + budgetMs;
     let bestSq = candidates[0].sq;
     let bestVal = -Infinity;
 
     for (let i = 0; i < candidates.length; i += 1) {
+      if (i > 0 && Date.now() >= deadline) break;
       const cand = candidates[i];
-      const res = tryPlaceStone(game.board, cand.sq, game.turn, game.size, game.prevBoardKey);
+      const res = tryPlaceStone(game.board, cand.sq, game.turn, game.size, game.prevBoardKey, sk);
       if (!res) continue;
       let wins = 0;
+      let played = 0;
       for (let p = 0; p < perCand; p += 1) {
+        if (p > 0 && Date.now() >= deadline) break;
         wins += runPlayout(res.board, opponent(game.turn), game.size, curKey, game.komi, game.turn);
+        played += 1;
       }
-      const winRate = wins / perCand;
+      if (played === 0) continue;
+      const winRate = wins / played;
       const combined = winRate * 100 + cand.h * 0.45;
       if (combined > bestVal) {
         bestVal = combined;
@@ -543,7 +583,31 @@
     return bestSq;
   }
 
+  function cloneUndoEntry(u, expectedLen) {
+    if (!u || !Array.isArray(u.board) || u.board.length !== expectedLen) return null;
+    return {
+      board: u.board.slice(),
+      turn: u.turn === "w" ? "w" : "b",
+      captures: {
+        b: Number.isFinite(u.captures?.b) ? u.captures.b : 0,
+        w: Number.isFinite(u.captures?.w) ? u.captures.w : 0,
+      },
+      consecutivePasses: Number.isFinite(u.consecutivePasses) ? u.consecutivePasses : 0,
+      prevBoardKey: typeof u.prevBoardKey === "string" ? u.prevBoardKey : null,
+      positionKeysLen: Number.isFinite(u.positionKeysLen) && u.positionKeysLen >= 0 ? u.positionKeysLen : 0,
+      lastMove: Number.isInteger(u.lastMove) ? u.lastMove : null,
+      phase: u.phase === "scoring" || u.phase === "finished" ? u.phase : "playing",
+      deadStones: Array.isArray(u.deadStones) ? u.deadStones.slice() : [],
+      score: u.score && Array.isArray(u.score.territory) ? { ...u.score, territory: u.score.territory.slice() } : null,
+      isOver: Boolean(u.isOver),
+      winner: u.winner || null,
+      endReason: u.endReason || null,
+      historyLen: Number.isFinite(u.historyLen) && u.historyLen >= 0 ? u.historyLen : 0,
+    };
+  }
+
   function serializeGame(game) {
+    const expectedLen = game.size * game.size;
     return {
       size: game.size,
       komi: game.komi,
@@ -551,8 +615,10 @@
       turn: game.turn,
       captures: { b: game.captures.b, w: game.captures.w },
       history: game.history.slice(),
+      undoStack: Array.isArray(game.undoStack) ? game.undoStack.slice(-30).map((u) => cloneUndoEntry(u, expectedLen)).filter(Boolean) : [],
       consecutivePasses: game.consecutivePasses,
       prevBoardKey: game.prevBoardKey,
+      positionKeys: Array.isArray(game.positionKeys) ? game.positionKeys.slice(-200) : [],
       lastMove: game.lastMove,
       phase: game.phase,
       deadStones: game.deadStones.slice(),
@@ -564,7 +630,8 @@
 
   function restoreGame(raw) {
     const size = raw && raw.size === 13 ? 13 : 9;
-    if (!raw || !Array.isArray(raw.board) || raw.board.length !== size * size) {
+    const expectedLen = size * size;
+    if (!raw || !Array.isArray(raw.board) || raw.board.length !== expectedLen) {
       return createGame(size);
     }
     const g = createGame(size);
@@ -575,8 +642,12 @@
       w: Number.isFinite(raw.captures?.w) ? raw.captures.w : 0,
     };
     g.history = Array.isArray(raw.history) ? raw.history.slice() : [];
+    g.undoStack = Array.isArray(raw.undoStack) ? raw.undoStack.slice(-30).map((u) => cloneUndoEntry(u, expectedLen)).filter(Boolean) : [];
     g.consecutivePasses = Number.isFinite(raw.consecutivePasses) ? raw.consecutivePasses : 0;
     g.prevBoardKey = typeof raw.prevBoardKey === "string" ? raw.prevBoardKey : null;
+    g.positionKeys = Array.isArray(raw.positionKeys) && raw.positionKeys.length > 0
+      ? raw.positionKeys.filter((k) => typeof k === "string")
+      : [boardKey(g.board)];
     g.lastMove = Number.isInteger(raw.lastMove) ? raw.lastMove : null;
     g.phase = raw.phase === "scoring" || raw.phase === "finished" ? raw.phase : "playing";
     g.deadStones = Array.isArray(raw.deadStones) ? raw.deadStones.slice() : [];

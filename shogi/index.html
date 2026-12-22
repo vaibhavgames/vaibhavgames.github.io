@@ -140,7 +140,11 @@
         <div class="board-frame">
           <div class="shogi-stage">
             <div class="shogi-hand-tray" id="top-hand" aria-label="Top player pieces in hand"></div>
-            <div class="shogi-board" id="board" role="grid" aria-label="Shogi 9 by 9 board"></div>
+            <div class="shogi-board-wrap">
+              <div class="shogi-coords-top" id="shogi-coords-top" aria-hidden="true"></div>
+              <div class="shogi-board" id="board" role="grid" aria-label="Shogi 9 by 9 board"></div>
+              <div class="shogi-coords-right" id="shogi-coords-right" aria-hidden="true"></div>
+            </div>
             <div class="shogi-hand-tray" id="bottom-hand" aria-label="Bottom player pieces in hand"></div>
           </div>
         </div>

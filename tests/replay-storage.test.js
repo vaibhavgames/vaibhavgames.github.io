@@ -601,3 +601,82 @@ test("Regression: Shogi pieceSet default, Connect Four timeout tag, and Arimaa p
   assert.equal(ag.stepsLeft, 3, "Pull where puller dies on step 1 should deduct only 1 step");
 });
 
+test("Architectural upgrades: Shogi sennichite, Go superko, undoStack persistence, and AI time budgets", () => {
+  // 1. Shogi sennichite (4-fold repetition draw) + undoStack round-trip + Lvl 8 time budget
+  const Shogi = require("../shogi/engine.js");
+  const sg = Shogi.createGame();
+  const moveSequence = ["7i6h", "3a4b", "6h7i", "4b3a"];
+  for (let rep = 0; rep < 3; rep += 1) {
+    for (const usi of moveSequence) {
+      assert.ok(!sg.isOver, `Should not be over before 4th repetition (rep=${rep}, usi=${usi})`);
+      const m = Shogi.parseUsiMove(sg, usi);
+      assert.ok(m, `Expected legal move ${usi}`);
+      Shogi.makeMove(sg, m, true);
+    }
+  }
+  assert.equal(sg.isOver, true, "4th occurrence should end in sennichite draw");
+  assert.equal(sg.winner, null);
+  assert.equal(sg.endReason, "repetition");
+
+  const shogiSaved = Shogi.serializeGame(sg);
+  const shogiRestored = Shogi.restoreGame(shogiSaved);
+  assert.ok(shogiRestored.undoStack.length > 0, "Shogi undoStack should persist across reload");
+  assert.equal(Shogi.undoMove(shogiRestored), true);
+  assert.equal(shogiRestored.isOver, false, "Undoing 4th repetition should reopen the game");
+
+  const sgFresh = Shogi.createGame();
+  const tS = Date.now();
+  const shogiMove = Shogi.chooseAiMove(sgFresh, "8");
+  assert.ok(shogiMove);
+  assert.ok(Date.now() - tS < 2000, `Shogi Lvl 8 should respect time budget (took ${Date.now() - tS}ms)`);
+
+  // 2. Go positional superko + undoStack round-trip + 13x13 Lvl 8 time budget
+  const Go = require("../go/engine.js");
+  const gg = Go.createGame(9);
+  const a1 = Go.coordsToSq(0, 0, 9);
+  const b1 = Go.coordsToSq(0, 1, 9);
+  const c1 = Go.coordsToSq(0, 2, 9);
+  Go.makeMove(gg, a1, true); // B plays a1
+  const keyAfterA1 = gg.positionKeys[gg.positionKeys.length - 1];
+  assert.ok(keyAfterA1);
+  // Undo round-trip after serialize/restore
+  const goRestored = Go.restoreGame(Go.serializeGame(gg));
+  assert.equal(goRestored.undoStack.length, 1, "Go undoStack should persist across reload");
+  assert.equal(Go.undoMove(goRestored), true);
+  assert.equal(goRestored.board[a1], null);
+  // Simulate a prior board key in positionKeys that isn't prevBoardKey (multi-move cycle)
+  gg.positionKeys.push(gg.board.map((v, i) => (i === b1 ? "w" : v || ".")).join(""));
+  assert.equal(Go.isLegalMove(gg, b1, "w"), false, "Positional superko should reject recreating any earlier position");
+  assert.equal(Go.isLegalMove(gg, c1, "w"), true, "Unseen position should remain legal");
+
+  const gg13 = Go.createGame(13);
+  const tG = Date.now();
+  const go13Move = Go.chooseAiMove(gg13, "8");
+  assert.ok(Number.isInteger(go13Move));
+  assert.ok(Date.now() - tG < 2000, `Go 13x13 Lvl 8 should respect time budget (took ${Date.now() - tG}ms)`);
+
+  // 3. Othello undoStack round-trip + Lvl 8 time budget
+  const Othello = require("../othello/engine.js");
+  const og = Othello.createGame();
+  const oMove = Othello.getLegalMoves(og)[0];
+  Othello.makeMove(og, oMove, true);
+  const oRestored = Othello.restoreGame(Othello.serializeGame(og));
+  assert.equal(oRestored.undoStack.length, 1, "Othello undoStack should persist across reload");
+  assert.equal(Othello.undoMove(oRestored), true);
+  assert.equal(oRestored.history.length, 0);
+
+  const tO = Date.now();
+  const othMove = Othello.chooseAiMove(Othello.createGame(), "8");
+  assert.ok(othMove);
+  assert.ok(Date.now() - tO < 2000, `Othello Lvl 8 should respect time budget (took ${Date.now() - tO}ms)`);
+
+  // 4. Connect Four undoStack round-trip
+  const C4 = require("../connect-four/engine.js");
+  const c4g = C4.createGame();
+  C4.makeMove(c4g, 3, true);
+  const c4Restored = C4.restoreGame(C4.serializeGame(c4g));
+  assert.equal(c4Restored.undoStack.length, 1, "Connect Four undoStack should persist across reload");
+  assert.equal(C4.undoMove(c4Restored), true);
+  assert.equal(c4Restored.heights[3], 0);
+});
+

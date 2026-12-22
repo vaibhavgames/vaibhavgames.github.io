@@ -260,50 +260,61 @@
     const flippedSet = new Set(frame ? [] : game.lastFlips);
 
     const frag = document.createDocumentFragment();
-    for (let sq = 0; sq < 64; sq += 1) {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.dataset.square = String(sq);
-      btn.setAttribute("role", "gridcell");
-      const piece = board[sq];
-      const legalMove = legalMap.get(sq);
-      btn.className = "othello-sq";
-      if (legalMove) btn.classList.add("legal");
-      if (sq === lastMove) btn.classList.add("last-move");
-      if (flippedSet.has(sq)) btn.classList.add("flipped");
+    for (let r = 0; r < 8; r += 1) {
+      const rowEl = document.createElement("div");
+      rowEl.className = "othello-row";
+      rowEl.setAttribute("role", "row");
+      for (let c = 0; c < 8; c += 1) {
+        const sq = r * 8 + c;
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.dataset.square = String(sq);
+        btn.setAttribute("role", "gridcell");
+        const piece = board[sq];
+        const legalMove = legalMap.get(sq);
+        btn.className = "othello-sq";
+        if (legalMove) btn.classList.add("legal");
+        if (sq === lastMove) btn.classList.add("last-move");
+        if (flippedSet.has(sq)) btn.classList.add("flipped");
 
-      const coord = Engine.squareToNotation(sq);
-      const label = piece
-        ? `${coord}, ${piece === "b" ? "Black" : "White"}`
-        : legalMove
-          ? `${coord}, legal move (flips ${legalMove.flips.length})`
-          : `${coord}, empty`;
-      btn.setAttribute("aria-label", label);
+        const coord = Engine.squareToNotation(sq);
+        const label = piece
+          ? `${coord}, ${piece === "b" ? "Black" : "White"}`
+          : legalMove
+            ? `${coord}, legal move (flips ${legalMove.flips.length})`
+            : `${coord}, empty`;
+        btn.setAttribute("aria-label", label);
 
-      if (piece) {
-        const disc = document.createElement("span");
-        disc.className = `othello-disc ${piece}`;
-        if (!frame && (sq === lastMove || flippedSet.has(sq))) {
-          disc.classList.add("flip-in");
+        if (piece) {
+          const disc = document.createElement("span");
+          disc.className = `othello-disc ${piece}`;
+          if (!frame && (sq === lastMove || flippedSet.has(sq))) {
+            disc.classList.add("flip-in");
+          }
+          btn.appendChild(disc);
+        } else if (legalMove) {
+          const dot = document.createElement("span");
+          dot.className = "othello-dot";
+          dot.setAttribute("aria-hidden", "true");
+          dot.textContent = String(legalMove.flips.length);
+          btn.appendChild(dot);
         }
-        btn.appendChild(disc);
-      } else if (legalMove) {
-        const dot = document.createElement("span");
-        dot.className = "othello-dot";
-        dot.textContent = String(legalMove.flips.length);
-        btn.appendChild(dot);
-      }
 
-      if (legalMove) {
-        btn.addEventListener("click", () => handleHumanMove(legalMove));
+        if (legalMove) {
+          btn.addEventListener("click", () => handleHumanMove(legalMove));
+        }
+        rowEl.appendChild(btn);
       }
-      frag.appendChild(btn);
+      frag.appendChild(rowEl);
     }
 
     boardEl.innerHTML = "";
     boardEl.appendChild(frag);
     renderStrips(board);
-    if (BoardNav && focusSq !== null) BoardNav.restoreBoardFocus(boardEl, focusSq);
+    if (BoardNav) {
+      if (focusSq !== null) BoardNav.restoreBoardFocus(boardEl, focusSq);
+      else BoardNav.syncRovingTabindex(boardEl);
+    }
   }
 
   function renderHistory() {

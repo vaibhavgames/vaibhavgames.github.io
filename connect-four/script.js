@@ -5,6 +5,7 @@
   const Storage = window.VaibhavStorage;
   const Replay = window.VaibhavReplay;
   const HistoryUI = window.VaibhavHistoryUI;
+  const BoardNav = window.VaibhavBoardNav;
   const ClockMod = window.VaibhavClock;
   const Glicko2 = window.VaibhavGlicko2;
 
@@ -12,6 +13,12 @@
 
   const colHeadersEl = document.getElementById("col-headers");
   const boardEl = document.getElementById("board");
+  if (BoardNav) {
+    BoardNav.attachBoardKeyboardNav(boardEl, {
+      getCols: () => Engine.COLS,
+      getRows: () => Engine.ROWS,
+    });
+  }
   const statusEl = document.getElementById("status");
   const moveListEl = document.getElementById("move-list");
   const moveCountEl = document.getElementById("move-count");
@@ -273,6 +280,7 @@
   }
 
   function renderBoard(frame = null) {
+    const focusSq = BoardNav ? BoardNav.captureBoardFocus(boardEl) : null;
     const board = frame ? frame.board : game.board;
     const winSet = new Set(frame ? (frame.winLine || []) : game.winLine);
     const lastMove = frame
@@ -281,45 +289,50 @@
     const canDrop = !frame && isHumanTurn();
 
     const frag = document.createDocumentFragment();
-    for (let sq = 0; sq < Engine.CELLS; sq += 1) {
-      const row = Math.floor(sq / Engine.COLS);
-      const col = sq % Engine.COLS;
-      const cell = document.createElement("button");
-      cell.type = "button";
-      cell.className = "c4-slot";
-      cell.dataset.col = String(col);
-      cell.dataset.square = String(sq);
-      cell.setAttribute("role", "gridcell");
+    for (let row = 0; row < Engine.ROWS; row += 1) {
+      const rowEl = document.createElement("div");
+      rowEl.className = "c4-row";
+      rowEl.setAttribute("role", "row");
+      for (let col = 0; col < Engine.COLS; col += 1) {
+        const sq = row * Engine.COLS + col;
+        const cell = document.createElement("button");
+        cell.type = "button";
+        cell.className = "c4-slot";
+        cell.dataset.col = String(col);
+        cell.dataset.square = String(sq);
+        cell.setAttribute("role", "gridcell");
 
-      const val = board[sq];
-      const colPlayable = canDrop && game.heights[col] < Engine.ROWS;
-      if (colPlayable) cell.classList.add("clickable");
-      if (!frame && !colPlayable) cell.disabled = true;
-      if (sq === lastMove) cell.classList.add("last-move");
-      if (winSet.has(sq)) cell.classList.add("win-cell");
+        const val = board[sq];
+        const colPlayable = canDrop && game.heights[col] < Engine.ROWS;
+        if (colPlayable) cell.classList.add("clickable");
+        if (!frame && !colPlayable) cell.setAttribute("aria-disabled", "true");
+        if (sq === lastMove) cell.classList.add("last-move");
+        if (winSet.has(sq)) cell.classList.add("win-cell");
 
-      const colorName = val === "r" ? "Red" : val === "y" ? "Yellow" : "empty";
-      cell.setAttribute("aria-label", `Column ${col + 1}, Row ${row + 1}, ${colorName}`);
+        const colorName = val === "r" ? "Red" : val === "y" ? "Yellow" : "empty";
+        cell.setAttribute("aria-label", `Column ${col + 1}, Row ${row + 1}, ${colorName}`);
 
-      if (val) {
-        const disc = document.createElement("span");
-        disc.className = `c4-disc ${val}`;
-        if (!frame && sq === lastMove) disc.classList.add("drop-in");
-        cell.appendChild(disc);
+        if (val) {
+          const disc = document.createElement("span");
+          disc.className = `c4-disc ${val}`;
+          if (!frame && sq === lastMove) disc.classList.add("drop-in");
+          cell.appendChild(disc);
+        }
+
+        if (!frame) {
+          cell.addEventListener("mouseenter", () => {
+            hoverCol = col;
+            highlightHoverCol();
+          });
+          cell.addEventListener("mouseleave", () => {
+            hoverCol = null;
+            highlightHoverCol();
+          });
+          cell.addEventListener("click", () => handleHumanDrop(col));
+        }
+        rowEl.appendChild(cell);
       }
-
-      if (!frame) {
-        cell.addEventListener("mouseenter", () => {
-          hoverCol = col;
-          highlightHoverCol();
-        });
-        cell.addEventListener("mouseleave", () => {
-          hoverCol = null;
-          highlightHoverCol();
-        });
-        cell.addEventListener("click", () => handleHumanDrop(col));
-      }
-      frag.appendChild(cell);
+      frag.appendChild(rowEl);
     }
 
     boardEl.innerHTML = "";
@@ -327,6 +340,10 @@
     renderColHeaders(frame && frame.turn);
     renderStrips();
     highlightHoverCol();
+    if (BoardNav) {
+      if (focusSq !== null) BoardNav.restoreBoardFocus(boardEl, focusSq);
+      else BoardNav.syncRovingTabindex(boardEl);
+    }
   }
 
   function renderHistory() {

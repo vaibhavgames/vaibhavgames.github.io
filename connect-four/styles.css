@@ -54,7 +54,6 @@
 
 .c4-board {
   display: grid;
-  grid-template-columns: repeat(7, 1fr);
   grid-template-rows: repeat(6, 1fr);
   gap: 10px;
   padding: 12px;
@@ -62,6 +61,12 @@
   border: 2px solid #12336e;
   border-radius: 8px;
   box-shadow: var(--shadow-board);
+}
+
+.c4-row {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 10px;
 }
 
 .c4-slot {
@@ -161,5 +166,9 @@
   .c4-col-headers {
     gap: 6px;
     padding: 8px;
+  }
+
+  .c4-row {
+    gap: 6px;
   }
 }

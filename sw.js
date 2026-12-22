@@ -1,4 +1,4 @@
-const CACHE_NAME = 'vaibhav-games-v19';
+const CACHE_NAME = 'vaibhav-games-v20';
 const ENGINE_CACHE_NAME = 'vaibhav-games-engines-v1';
 
 const PRECACHE_URLS = [
@@ -31,6 +31,7 @@ const PRECACHE_URLS = [
   'chess/',
   'chess/index.html',
   'chess/engine.js',
+  'chess/fallback-worker.js',
   'chess/script.js',
   'chess/styles.css',
   'draughts/',
