@@ -2,6 +2,11 @@
 
 A lightweight, zero-dependency browser arcade of classic strategy board games built with vanilla HTML, CSS, and JavaScript, hosted on GitHub Pages at [vaibhavgames.github.io](https://vaibhavgames.github.io/).
 
+## Android App
+
+- **Latest Release (v1.0.0):** [Download APK from GitHub Releases](https://github.com/vaibhavgames/Vaibhav-Games-Android-App/releases/latest)
+- **Source Code:** [vaibhavgames/Vaibhav-Games-Android-App](https://github.com/vaibhavgames/Vaibhav-Games-Android-App)
+
 ## Games
 
 ### [Arimaa](arimaa/)

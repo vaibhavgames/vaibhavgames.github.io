@@ -1,4 +1,4 @@
-const CACHE_NAME = 'vaibhav-games-v20';
+const CACHE_NAME = 'vaibhav-games-v21';
 const ENGINE_CACHE_NAME = 'vaibhav-games-engines-v1';
 
 const PRECACHE_URLS = [
