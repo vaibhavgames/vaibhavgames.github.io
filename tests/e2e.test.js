@@ -263,9 +263,14 @@ async function launchHeadlessBrowser(executablePath) {
 
   async function close() {
     cdp.close();
+    const exited = new Promise((resolve) => proc.once("exit", resolve));
     proc.kill();
-    await new Promise((r) => setTimeout(r, 250));
-    fs.rmSync(userDataDir, { recursive: true, force: true });
+    await Promise.race([exited, new Promise((r) => setTimeout(r, 1500))]);
+    try {
+      fs.rmSync(userDataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    } catch {
+      // ignore temp profile cleanup race
+    }
   }
 
   return {
@@ -644,13 +649,81 @@ test("Browser E2E: Hub lazy-loading, global sound sync, WASM AIs, clocks, Arimaa
     await browser.evaluate('document.querySelector(\'[aria-label^="E5,"]\').click()');
     await browser.waitFor('document.getElementById("move-count").textContent === "2 moves"', 10000, "Go AI reply");
 
-    // Verify Chess fallback worker is precached in SW.
-    const hasFallbackWorker = await browser.evaluate(`(async () => {
+    // Verify Chess fallback worker, sounds.js, and pieces.js are precached in SW.
+    const swAssetsOk = await browser.evaluate(`(async () => {
       const cache = await caches.open(${JSON.stringify(expectedCacheName)});
-      const resp = await cache.match(new URL("../chess/fallback-worker.js", location.href).href);
-      return Boolean(resp);
+      const urls = ["../chess/fallback-worker.js", "../sounds.js", "../pieces.js"];
+      const hits = await Promise.all(urls.map((u) => cache.match(new URL(u, location.href).href)));
+      return hits.every(Boolean);
     })()`);
-    assert.equal(hasFallbackWorker, true, "SW should precache chess/fallback-worker.js");
+    assert.equal(swAssetsOk, true, "SW should precache fallback-worker.js, sounds.js, and pieces.js");
+
+    // Verify Hub Appearance popover exposes 10 board themes, 3 sound packs, and all 8 games for piece themes.
+    await browser.goto(`${srv.baseUrl}/`);
+    await browser.evaluate('document.getElementById("header-prefs-btn").click()');
+    const hubPopoverCheck = await browser.evaluate(`(() => {
+      const pop = document.getElementById("header-prefs-popover");
+      const boardCount = pop.querySelectorAll("[data-set-board-theme]").length;
+      const soundCount = pop.querySelectorAll("[data-set-sound-pack]").length;
+      const sel = pop.querySelector("#prefs-piece-game-select");
+      const gameCount = sel ? sel.options.length : 0;
+      return { visible: !pop.classList.contains("hidden"), boardCount, soundCount, gameCount };
+    })()`);
+    assert.equal(hubPopoverCheck.visible, true, "Appearance popover should open");
+    assert.equal(hubPopoverCheck.boardCount, 10, "Should expose 10 board themes");
+    assert.equal(hubPopoverCheck.soundCount, 3, "Should expose 3 sound packs");
+    assert.equal(hubPopoverCheck.gameCount, 8, "Hub popover should let user pick piece themes for all 8 games");
+
+    // Mobile 360x800 popover bounds check (zero clipping).
+    await browser.setViewport(360, 800, true);
+    const mobileRect = await browser.evaluate(`(() => {
+      const r = document.getElementById("header-prefs-popover").getBoundingClientRect();
+      return { left: r.left, right: r.right, overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth };
+    })()`);
+    assert.ok(mobileRect.left >= 0 && mobileRect.right <= 360, `Mobile popover out of bounds: ${JSON.stringify(mobileRect)}`);
+    assert.equal(mobileRect.overflow, false, "Mobile hub with open popover should not overflow horizontally");
+    await browser.setViewport(1280, 820, false);
+
+    // Switch board theme to ocean & verify SVG mute icons + live theme reactivity across games.
+    await browser.evaluate('window.VaibhavTheme.setBoardTheme("ocean")');
+    for (const gamePath of ["chess", "arimaa", "draughts", "tic-tac-toe", "othello", "connect-four", "shogi", "go"]) {
+      await browser.goto(`${srv.baseUrl}/${gamePath}/`);
+      const check = await browser.evaluate(`(() => {
+        const icon = document.getElementById("sound-icon");
+        return {
+          boardTheme: document.documentElement.dataset.boardTheme,
+          hasSvgSound: Boolean(icon && icon.querySelector("svg")),
+          hasEmojiSound: /[🔊🔇]/.test(icon ? icon.textContent : ""),
+        };
+      })()`);
+      assert.equal(check.boardTheme, "ocean", `${gamePath} should apply ocean board theme`);
+      assert.equal(check.hasSvgSound, true, `${gamePath} should render crisp SVG sound icon`);
+      assert.equal(check.hasEmojiSound, false, `${gamePath} should not use emoji sound icon`);
+    }
+
+    // Verify Arimaa letter piece theme renders real letters live.
+    await browser.goto(`${srv.baseUrl}/arimaa/`);
+    await browser.evaluate('window.VaibhavPieces.setPieceTheme("arimaa", "letter")');
+    const arimaaLetters = await browser.evaluate(`(() => {
+      const b = document.getElementById("board");
+      const glyphs = Array.from(b.querySelectorAll(".arimaa-letter-glyph")).map((el) => el.textContent.trim());
+      return { theme: b.dataset.pieceTheme, count: glyphs.length, hasE: glyphs.includes("E"), hasR: glyphs.includes("R") };
+    })()`);
+    assert.equal(arimaaLetters.theme, "letter");
+    assert.ok(arimaaLetters.count >= 16 && arimaaLetters.hasE && arimaaLetters.hasR, "Arimaa letter set should render E/R glyphs");
+
+    // Verify Shogi 5-set switching (kanji2, letter, symbol) updates board live.
+    await browser.goto(`${srv.baseUrl}/shogi/`);
+    await browser.evaluate('window.VaibhavPieces.setPieceTheme("shogi", "kanji2")');
+    assert.equal(await browser.evaluate('document.getElementById("board").dataset.pieceTheme'), "kanji2");
+    assert.equal(await browser.evaluate('Boolean(document.querySelector(".koma.two-char"))'), true);
+    await browser.evaluate('window.VaibhavPieces.setPieceTheme("shogi", "symbol")');
+    assert.equal(await browser.evaluate('Boolean(document.querySelector(".koma-arrows-svg"))'), true);
+    await browser.evaluate('window.VaibhavPieces.setPieceTheme("shogi", "letter")');
+    assert.equal(await browser.evaluate('document.getElementById("board").dataset.pieceTheme'), "letter");
+
+    // Reset preferences to defaults at end of check.
+    await browser.evaluate('window.VaibhavTheme.setBoardTheme("brown"); window.VaibhavPieces.setPieceTheme("arimaa", "classic"); window.VaibhavPieces.setPieceTheme("shogi", "english");');
 
     assert.deepEqual(browser.getErrors(), [], `Expected zero browser errors, got: ${browser.getErrors().join("; ")}`);
   } catch (err) {

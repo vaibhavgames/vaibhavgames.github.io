@@ -262,13 +262,17 @@
   function renderBoardSnapshot(gameId, fb, highlightSquares = []) {
     if (!fb) return "";
     const hiSet = new Set(Array.isArray(highlightSquares) ? highlightSquares : []);
+    const Pieces = root.VaibhavPieces || null;
 
     if (gameId === "tic-tac-toe" && Array.isArray(fb)) {
       const cells = fb
         .map((mark, sq) => {
           const cls = mark === "X" ? "ttt-x" : mark === "O" ? "ttt-o" : "";
           const hi = hiSet.has(sq) ? " replay-hi" : "";
-          return `<div class="mini-ttt-cell ${cls}${hi}">${escapeHtml(mark || "")}</div>`;
+          const inner = mark && Pieces && typeof Pieces.renderTicTacToeMark === "function"
+            ? Pieces.renderTicTacToeMark(mark)
+            : escapeHtml(mark || "");
+          return `<div class="mini-ttt-cell ${cls}${hi}">${inner}</div>`;
         })
         .join("");
       return `<div class="mini-board-wrap"><div class="mini-board mini-ttt" aria-label="Tic-Tac-Toe board">${cells}</div></div>`;
@@ -280,7 +284,11 @@
           const row = Math.floor(sq / 8);
           const col = sq % 8;
           const dark = (row + col) % 2 === 1;
-          const symbol = code ? CHESS_UNICODE[code] || "" : "";
+          const symbol = code
+            ? (Pieces && typeof Pieces.renderChessPiece === "function"
+                ? Pieces.renderChessPiece(code[0], code[1])
+                : CHESS_UNICODE[code] || "")
+            : "";
           const pieceCls = code ? (code[0] === "w" ? "chess-w" : "chess-b") : "";
           const hi = hiSet.has(sq) ? " replay-hi" : "";
           return `<div class="mini-sq ${dark ? "dark" : "light"} ${pieceCls}${hi}">${symbol}</div>`;
@@ -301,7 +309,9 @@
           if (code) {
             const isWhite = code[0] === "w";
             const isKing = code[1] === "K";
-            inner = `<span class="mini-disc ${isWhite ? "white" : "black"}${isKing ? " king" : ""}"></span>`;
+            inner = Pieces && typeof Pieces.renderDraughtsPiece === "function"
+              ? Pieces.renderDraughtsPiece(isWhite ? "w" : "b", isKing)
+              : `<span class="mini-disc ${isWhite ? "white" : "black"}${isKing ? " king" : ""}"></span>`;
           }
           return `<div class="mini-sq ${dark ? "dark" : "light"}${hi}">${inner}</div>`;
         })
@@ -330,11 +340,13 @@
     }
 
     if (gameId === "othello" && Array.isArray(fb) && fb.length === 64) {
+      const othelloTheme = Pieces ? Pieces.getPieceTheme("othello") : "classic";
       const cells = fb
         .map((ch, sq) => {
           const hi = hiSet.has(sq) ? " replay-hi" : "";
+          const label = othelloTheme === "letter" ? (ch === "w" ? "W" : "B") : "";
           const inner = ch
-            ? `<span class="mini-disc ${ch === "w" ? "white" : "black"}"></span>`
+            ? `<span class="mini-disc ${ch === "w" ? "white" : "black"}">${label}</span>`
             : "";
           return `<div class="mini-othello-sq${hi}">${inner}</div>`;
         })
@@ -343,19 +355,22 @@
     }
 
     if (gameId === "connect-four" && Array.isArray(fb) && fb.length === 42) {
+      const c4Theme = Pieces ? Pieces.getPieceTheme("connect-four") : "classic";
       const cells = fb
         .map((ch, sq) => {
           const cls = ch === "r" ? " r" : ch === "y" ? " y" : "";
           const hi = hiSet.has(sq) ? " replay-hi" : "";
-          return `<div class="mini-c4-slot${cls}${hi}"></div>`;
+          const label = ch && c4Theme === "letter" ? (ch === "r" ? "R" : "Y") : "";
+          return `<div class="mini-c4-slot${cls}${hi}">${label}</div>`;
         })
         .join("");
       return `<div class="mini-board-wrap"><div class="mini-board mini-c4-board" aria-label="Connect Four board">${cells}</div></div>`;
     }
 
     if (gameId === "shogi" && Array.isArray(fb) && fb.length === 81) {
-      const shogiPieceSet = Storage ? Storage.getPreferences("shogi").pieceSet : "english";
-      const useKanji = shogiPieceSet === "kanji";
+      const shogiPieceSet = Pieces
+        ? Pieces.getPieceTheme("shogi")
+        : (Storage ? Storage.getPreferences("shogi").pieceSet : "english");
       const cells = fb
         .map((tok, sq) => {
           const hi = hiSet.has(sq) ? " replay-hi" : "";
@@ -363,7 +378,9 @@
           const isGote = tok === tok.toLowerCase();
           const up = tok.toUpperCase();
           const isPromo = up.startsWith("+");
-          const glyph = useKanji ? (SHOGI_KANJI[up] || up.replace("+", "")) : up;
+          const glyph = Pieces && typeof Pieces.renderShogiLabel === "function"
+            ? Pieces.renderShogiLabel(tok, shogiPieceSet).main
+            : (shogiPieceSet === "kanji" ? (SHOGI_KANJI[up] || up.replace("+", "")) : up);
           return `<div class="mini-shogi-sq${isGote ? " gote" : ""}${isPromo ? " promo" : ""}${hi}">${escapeHtml(glyph)}</div>`;
         })
         .join("");
@@ -372,10 +389,12 @@
 
     if (gameId === "go" && fb && Array.isArray(fb.cells)) {
       const size = fb.size === 13 ? 13 : 9;
+      const goTheme = Pieces ? Pieces.getPieceTheme("go") : "classic";
       const cells = fb.cells
         .map((ch, sq) => {
           const hi = hiSet.has(sq) ? " replay-hi" : "";
-          const inner = ch ? `<span class="mini-go-stone ${ch === "b" ? "b" : "w"}"></span>` : "";
+          const label = goTheme === "letter" ? (ch === "b" ? "B" : "W") : "";
+          const inner = ch ? `<span class="mini-go-stone ${ch === "b" ? "b" : "w"}">${label}</span>` : "";
           return `<div class="mini-go-sq${hi}">${inner}</div>`;
         })
         .join("");

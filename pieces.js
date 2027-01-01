@@ -599,7 +599,7 @@
         if (themeId === "letter") {
           return `<span class="pv-disc pv-gold">E</span>`;
         }
-        return `<span class="pv-disc pv-gold${themeId === "wooden" ? " pv-wood" : ""}">${renderArimaaPiece("E", "g", themeId)}</span>`;
+        return `<span class="pv-disc pv-gold${themeId === "wooden" ? " pv-wood" : themeId === "minimal" ? " pv-minimal" : themeId === "bold" ? " pv-bold" : ""}">${renderArimaaPiece("E", "g", themeId)}</span>`;
       case "draughts":
         return renderDraughtsPiece("w", true, themeId);
       case "shogi": {
