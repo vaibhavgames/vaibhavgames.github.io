@@ -143,14 +143,20 @@
   cursor: default;
 }
 
-.cell.x,
-.mark-x {
+.cell.x {
   color: #1659a3;
 }
 
-.cell.o,
-.mark-o {
+.cell.o {
   color: #b82929;
+}
+
+.mark-x {
+  color: var(--x-color);
+}
+
+.mark-o {
+  color: var(--o-color);
 }
 
 html[data-board-theme="obsidian"] .cell.x {

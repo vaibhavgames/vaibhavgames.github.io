@@ -321,3 +321,26 @@ test("VaibhavTheme exposes 10 board themes and site.css defines tokens for all 8
   assert.match(swSrc, /['"]sounds\.js['"]/);
   assert.match(swSrc, /['"]pieces\.js['"]/);
 });
+
+test("Review fix: TTT UI marks stay readable on dark UI, mini Go letters styled, obsidian contrast fixed, history-ui live refresh & Shogi kanji2 mini layout", () => {
+  const tttCss = fs.readFileSync(path.join(__dirname, "..", "tic-tac-toe", "styles.css"), "utf8");
+  assert.match(tttCss, /\.mark-x\s*\{[^}]*var\(--x-color\)/, ".mark-x should use --x-color");
+  assert.match(tttCss, /\.mark-o\s*\{[^}]*var\(--o-color\)/, ".mark-o should use --o-color");
+
+  const siteCss = fs.readFileSync(path.join(__dirname, "..", "site.css"), "utf8");
+  assert.match(siteCss, /\.mini-go-stone\s*\{[^}]*display:\s*grid/, ".mini-go-stone should center letters");
+  assert.match(siteCss, /\.mini-go-stone\.b\s*\{[^}]*color:/, ".mini-go-stone.b should set contrasting ink");
+  assert.match(siteCss, /\.mini-go-stone\.w\s*\{[^}]*color:/, ".mini-go-stone.w should set contrasting ink");
+  assert.match(siteCss, /html\[data-board-theme="obsidian"\]\s+\.mini-shogi-sq/, "obsidian mini-shogi-sq needs light ink");
+  assert.match(siteCss, /\.mini-shogi-sq\.two-char/, "mini-shogi-sq should support vertical two-char kanji2");
+
+  // Check obsidian grid lines are actually distinguishable from obsidian board background.
+  const obsBlock = siteCss.match(/html\[data-board-theme="obsidian"\]\s*\{([^}]+)\}/);
+  assert.ok(obsBlock, "obsidian block should exist");
+  assert.doesNotMatch(obsBlock[1], /--go-grid:\s*#181b1f/, "obsidian go grid should not be darker-on-dark");
+  assert.doesNotMatch(obsBlock[1], /--board-trap-dark:\s*#4a2a2d/, "obsidian dark trap should be visibly distinct");
+
+  const historySrc = fs.readFileSync(path.join(__dirname, "..", "history-ui.js"), "utf8");
+  assert.match(historySrc, /vaibhav:piece-theme-change/, "history-ui should react to piece theme changes");
+  assert.match(historySrc, /two-char/, "history-ui should add two-char class for Shogi kanji2");
+});

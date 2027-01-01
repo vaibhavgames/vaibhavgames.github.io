@@ -378,10 +378,10 @@
           const isGote = tok === tok.toLowerCase();
           const up = tok.toUpperCase();
           const isPromo = up.startsWith("+");
-          const glyph = Pieces && typeof Pieces.renderShogiLabel === "function"
-            ? Pieces.renderShogiLabel(tok, shogiPieceSet).main
-            : (shogiPieceSet === "kanji" ? (SHOGI_KANJI[up] || up.replace("+", "")) : up);
-          return `<div class="mini-shogi-sq${isGote ? " gote" : ""}${isPromo ? " promo" : ""}${hi}">${escapeHtml(glyph)}</div>`;
+          const info = Pieces && typeof Pieces.renderShogiLabel === "function"
+            ? Pieces.renderShogiLabel(tok, shogiPieceSet)
+            : { main: shogiPieceSet === "kanji" ? (SHOGI_KANJI[up] || up.replace("+", "")) : up, twoChar: false };
+          return `<div class="mini-shogi-sq${isGote ? " gote" : ""}${isPromo ? " promo" : ""}${info.twoChar ? " two-char" : ""}${hi}">${escapeHtml(info.main)}</div>`;
         })
         .join("");
       return `<div class="mini-board-wrap"><div class="mini-board mini-grid-9" aria-label="Shogi board">${cells}</div></div>`;
@@ -678,6 +678,7 @@
 
   function closeModal() {
     stopModalReplay();
+    modalState.activeSnapshotRefresh = null;
     const backdrop = document.getElementById("vh-stats-modal-backdrop");
     if (backdrop) {
       backdrop.classList.add("hidden");
@@ -1027,9 +1028,12 @@
           timeline,
           initialIndex: maxReplayIndex,
           onFrame: (frame, idx) => {
-            if (boardWrap && boardWrap.isConnected) {
-              boardWrap.innerHTML = renderBoardSnapshot(entry.game, frame.board, frame.highlightSquares);
-            }
+            modalState.activeSnapshotRefresh = () => {
+              if (boardWrap && boardWrap.isConnected) {
+                boardWrap.innerHTML = renderBoardSnapshot(entry.game, frame.board, frame.highlightSquares);
+              }
+            };
+            modalState.activeSnapshotRefresh();
             if (movesBox && movesBox.isConnected) {
               movesBox.querySelectorAll(".replay-move-btn.active").forEach((el) => el.classList.remove("active"));
               if (idx > 0) {
@@ -1579,6 +1583,16 @@
         if (!e.key || e.key === Storage.STORAGE_KEY) sync();
       });
     }
+  }
+
+  if (typeof document !== "undefined") {
+    const refreshModalSnapshot = () => {
+      if (typeof modalState.activeSnapshotRefresh === "function") {
+        modalState.activeSnapshotRefresh();
+      }
+    };
+    document.addEventListener("vaibhav:piece-theme-change", refreshModalSnapshot);
+    document.addEventListener("vaibhav:board-theme-change", refreshModalSnapshot);
   }
 
   root.VaibhavHistoryUI = {
