@@ -10,7 +10,15 @@
     { id: "blue", label: "Blue", light: "#dee3e6", dark: "#8ca2ad" },
     { id: "purple", label: "Purple", light: "#e7e2f1", dark: "#937fa6" },
     { id: "slate", label: "Slate", light: "#ced5dc", dark: "#6c7a89" },
+    { id: "wood", label: "Wood", light: "#d9b88a", dark: "#8c5a32" },
+    { id: "maple", label: "Maple", light: "#f6e6c5", dark: "#d1a266" },
+    { id: "ocean", label: "Ocean", light: "#c9e2e6", dark: "#3a7d8c" },
+    { id: "newspaper", label: "Print", light: "#f4f4f2", dark: "#b4b4b0" },
+    { id: "obsidian", label: "Obsidian", light: "#5c636c", dark: "#2f343b" },
   ];
+  const GAME_IDS = ["chess", "arimaa", "draughts", "shogi", "othello", "connect-four", "go", "tic-tac-toe"];
+
+  let selectedPopoverGame = null;
 
   function safeGet(key) {
     try {
@@ -36,6 +44,20 @@
   function getBoardTheme() {
     const saved = safeGet(BOARD_THEME_KEY);
     return BOARD_THEMES.some((t) => t.id === saved) ? saved : "brown";
+  }
+
+  function detectActiveGameId() {
+    if (typeof document !== "undefined" && document.documentElement) {
+      const explicit = document.documentElement.dataset.game;
+      if (explicit && GAME_IDS.includes(explicit)) return explicit;
+    }
+    if (typeof window !== "undefined" && window.location && typeof window.location.pathname === "string") {
+      const p = window.location.pathname.toLowerCase();
+      for (const id of GAME_IDS) {
+        if (p.includes(`/${id}/`) || p.endsWith(`/${id}`)) return id;
+      }
+    }
+    return null;
   }
 
   function updateThemeColorMeta(uiTheme) {
@@ -69,6 +91,101 @@
     const board = BOARD_THEMES.some((t) => t.id === boardTheme) ? boardTheme : "brown";
     safeSet(BOARD_THEME_KEY, board);
     applyThemes(getUiTheme(), board);
+    if (typeof document !== "undefined" && typeof CustomEvent === "function") {
+      try {
+        document.dispatchEvent(new CustomEvent("vaibhav:board-theme-change", { detail: { boardTheme: board } }));
+      } catch {
+        // ignore
+      }
+    }
+  }
+
+  function getPopoverPieceGame() {
+    const detected = detectActiveGameId();
+    if (detected) return detected;
+    if (selectedPopoverGame && GAME_IDS.includes(selectedPopoverGame)) return selectedPopoverGame;
+    return "chess";
+  }
+
+  function renderPieceThemeSection(container) {
+    if (!container) return;
+    const Pieces = root.VaibhavPieces;
+    if (!Pieces || typeof Pieces.getSets !== "function") {
+      container.classList.add("hidden");
+      return;
+    }
+    container.classList.remove("hidden");
+    const activeGame = detectActiveGameId();
+    const gameId = getPopoverPieceGame();
+    const sets = Pieces.getSets(gameId);
+    const current = Pieces.getPieceTheme(gameId);
+
+    const headerHtml = activeGame
+      ? `<div class="prefs-heading">Piece theme</div>`
+      : `<div class="prefs-heading-row">
+           <span class="prefs-heading">Piece theme</span>
+           <select class="prefs-game-select" id="prefs-piece-game-select" aria-label="Choose game for piece theme">
+             ${GAME_IDS.map((id) => `<option value="${id}"${id === gameId ? " selected" : ""}>${Pieces.GAME_LABELS[id] || id}</option>`).join("")}
+           </select>
+         </div>`;
+
+    const gridHtml = `<div class="piece-theme-grid">
+      ${sets
+        .map((s) => {
+          const isActive = s.id === current;
+          const preview = typeof Pieces.getPreviewHtml === "function" ? Pieces.getPreviewHtml(gameId, s.id) : "";
+          return `<button type="button" class="piece-theme-btn${isActive ? " active" : ""}" data-set-piece-theme="${s.id}" data-piece-game="${gameId}" aria-pressed="${String(isActive)}" title="${s.label} pieces">
+            <span class="piece-preview-box">${preview}</span>
+            <span class="piece-theme-label">${s.label}</span>
+          </button>`;
+        })
+        .join("")}
+    </div>`;
+
+    container.innerHTML = headerHtml + gridHtml;
+
+    const selectEl = container.querySelector("#prefs-piece-game-select");
+    if (selectEl) {
+      selectEl.addEventListener("change", () => {
+        selectedPopoverGame = selectEl.value;
+        renderPieceThemeSection(container);
+      });
+    }
+
+    container.querySelectorAll("[data-set-piece-theme]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const g = btn.dataset.pieceGame;
+        const t = btn.dataset.setPieceTheme;
+        Pieces.setPieceTheme(g, t);
+        renderPieceThemeSection(container);
+      });
+    });
+  }
+
+  function renderSoundPackSection(container) {
+    if (!container) return;
+    const Sounds = root.VaibhavSounds;
+    if (!Sounds || !Array.isArray(Sounds.PACKS)) {
+      container.classList.add("hidden");
+      return;
+    }
+    container.classList.remove("hidden");
+    const activePack = Sounds.getPack();
+    container.innerHTML = `
+      <div class="prefs-heading">Sound pack</div>
+      <div class="prefs-seg prefs-seg-3">
+        ${Sounds.PACKS.map(
+          (p) => `<button type="button" class="prefs-seg-btn${p.id === activePack ? " active" : ""}" data-set-sound-pack="${p.id}" aria-pressed="${String(p.id === activePack)}">${p.label}</button>`
+        ).join("")}
+      </div>
+    `;
+    container.querySelectorAll("[data-set-sound-pack]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const next = Sounds.setPack(btn.dataset.setSoundPack);
+        Sounds.play("move", { pack: next, force: true });
+        renderSoundPackSection(container);
+      });
+    });
   }
 
   function syncControls() {
@@ -88,6 +205,30 @@
       btn.setAttribute("aria-pressed", String(active));
     });
 
+    const soundSection = document.getElementById("prefs-sound-section");
+    if (soundSection) {
+      const Sounds = root.VaibhavSounds;
+      if (Sounds && typeof Sounds.getPack === "function") {
+        const pack = Sounds.getPack();
+        soundSection.querySelectorAll("[data-set-sound-pack]").forEach((btn) => {
+          const active = btn.dataset.setSoundPack === pack;
+          btn.classList.toggle("active", active);
+          btn.setAttribute("aria-pressed", String(active));
+        });
+      }
+    }
+
+    const pieceSection = document.getElementById("prefs-piece-section");
+    if (pieceSection && pieceSection.children.length > 0 && root.VaibhavPieces) {
+      const gameId = getPopoverPieceGame();
+      const activePiece = root.VaibhavPieces.getPieceTheme(gameId);
+      pieceSection.querySelectorAll("[data-set-piece-theme]").forEach((btn) => {
+        const active = btn.dataset.pieceGame === gameId && btn.dataset.setPieceTheme === activePiece;
+        btn.classList.toggle("active", active);
+        btn.setAttribute("aria-pressed", String(active));
+      });
+    }
+
     const toggleBtn = document.getElementById("header-theme-toggle");
     if (toggleBtn) {
       const isDark = ui === "dark";
@@ -100,10 +241,21 @@
     }
   }
 
+  function refreshPopoverSections() {
+    if (typeof document === "undefined") return;
+    renderSoundPackSection(document.getElementById("prefs-sound-section"));
+    renderPieceThemeSection(document.getElementById("prefs-piece-section"));
+    syncControls();
+  }
+
   function injectHeaderControls() {
     if (typeof document === "undefined") return;
     const navInner = document.querySelector(".site-nav-inner");
-    if (!navInner || navInner.querySelector(".site-tools")) return;
+    if (!navInner) return;
+    if (navInner.querySelector(".site-tools")) {
+      refreshPopoverSections();
+      return;
+    }
 
     const tools = document.createElement("div");
     tools.className = "site-tools";
@@ -124,7 +276,7 @@
     prefsBtn.setAttribute("aria-label", "Appearance settings");
     prefsBtn.setAttribute("aria-expanded", "false");
     prefsBtn.setAttribute("aria-haspopup", "true");
-    prefsBtn.setAttribute("title", "Board & Theme");
+    prefsBtn.setAttribute("title", "Board, Pieces & Sound");
     prefsBtn.innerHTML = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>`;
 
     const popover = document.createElement("div");
@@ -140,6 +292,7 @@
           <button type="button" class="prefs-seg-btn" data-set-ui-theme="light">Light</button>
         </div>
       </div>
+      <div class="prefs-section hidden" id="prefs-sound-section"></div>
       <div class="prefs-section">
         <div class="prefs-heading">Board theme</div>
         <div class="board-swatch-grid">
@@ -151,6 +304,7 @@
           ).join("")}
         </div>
       </div>
+      <div class="prefs-section hidden" id="prefs-piece-section"></div>
     `;
 
     popover.querySelectorAll("[data-set-ui-theme]").forEach((btn) => {
@@ -168,6 +322,7 @@
     prefsBtn.addEventListener("click", (e) => {
       e.stopPropagation();
       const willOpen = popover.classList.contains("hidden");
+      if (willOpen) refreshPopoverSections();
       popover.classList.toggle("hidden", !willOpen);
       prefsBtn.setAttribute("aria-expanded", String(willOpen));
     });
@@ -189,7 +344,7 @@
     tools.appendChild(themeBtn);
     tools.appendChild(prefsWrap);
     navInner.appendChild(tools);
-    syncControls();
+    refreshPopoverSections();
   }
 
   // Apply immediately before first paint to prevent theme flash.
@@ -201,6 +356,8 @@
     } else {
       injectHeaderControls();
     }
+    document.addEventListener("vaibhav:piece-theme-change", () => syncControls());
+    document.addEventListener("vaibhav:sound-pack-change", () => syncControls());
     root.addEventListener("storage", (e) => {
       if (!e.key || e.key === UI_THEME_KEY || e.key === BOARD_THEME_KEY) {
         applyThemes();
@@ -217,5 +374,6 @@
     toggleUiTheme,
     setBoardTheme,
     applyThemes,
+    refreshPopover: refreshPopoverSections,
   };
 })(typeof window !== "undefined" ? window : globalThis);

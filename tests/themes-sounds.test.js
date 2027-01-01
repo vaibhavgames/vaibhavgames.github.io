@@ -289,3 +289,35 @@ test("VaibhavPieces renders valid output and letter labels for every theme and g
     }
   }
 });
+
+test("VaibhavTheme exposes 10 board themes and site.css defines tokens for all 8 games", () => {
+  const expectedIds = [
+    "brown",
+    "green",
+    "blue",
+    "purple",
+    "slate",
+    "wood",
+    "maple",
+    "ocean",
+    "newspaper",
+    "obsidian",
+  ];
+  const themeSrc = fs.readFileSync(path.join(__dirname, "..", "theme.js"), "utf8");
+  for (const id of expectedIds) {
+    assert.match(themeSrc, new RegExp(`id:\\s*["']${id}["']`), `theme.js should include ${id}`);
+  }
+
+  const cssSrc = fs.readFileSync(path.join(__dirname, "..", "site.css"), "utf8");
+  for (const id of expectedIds) {
+    assert.match(cssSrc, new RegExp(`html\\[data-board-theme="${id}"\\]`), `site.css should style ${id}`);
+  }
+  for (const tok of ["--othello-cell", "--c4-frame-top", "--shogi-board-top", "--go-board-top", "--ttt-cell"]) {
+    assert.ok(cssSrc.includes(tok), `site.css should define ${tok}`);
+  }
+
+  const swSrc = fs.readFileSync(path.join(__dirname, "..", "sw.js"), "utf8");
+  assert.match(swSrc, /const CACHE_NAME = ['"]vaibhav-games-v22['"]/);
+  assert.match(swSrc, /['"]sounds\.js['"]/);
+  assert.match(swSrc, /['"]pieces\.js['"]/);
+});

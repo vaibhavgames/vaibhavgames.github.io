@@ -402,6 +402,15 @@
 
     .lobby-preview-sq {
       background: var(--board-light);
+      display: grid;
+      place-items: center;
+      padding: 1px;
+    }
+
+    .lobby-preview-sq svg {
+      width: 92%;
+      height: 92%;
+      display: block;
     }
 
     .lobby-preview-sq.dark {
@@ -806,7 +815,7 @@
             <h2 class="lobby-box-title">Board Preview</h2>
             <div class="lobby-mini-board-wrap">
               <div class="lobby-preview-board" id="lobby-preview-board" aria-hidden="true"></div>
-              <span class="lobby-preview-caption">Change UI &amp; board theme from the top-right gear menu.</span>
+              <span class="lobby-preview-caption">Change board, piece themes &amp; sound from the top-right gear menu.</span>
             </div>
           </div>
         </aside>
@@ -836,19 +845,45 @@
   <script>
     window.addEventListener("DOMContentLoaded", () => {
       const preview = document.getElementById("lobby-preview-board");
-      if (preview) {
+      const samplePieces = {
+        "0,0": ["b", "R"], "0,2": ["b", "B"], "0,3": ["b", "Q"], "0,4": ["b", "K"], "0,5": ["b", "B"], "0,6": ["b", "N"], "0,7": ["b", "R"],
+        "1,0": ["b", "P"], "1,1": ["b", "P"], "1,2": ["b", "P"], "1,3": ["b", "P"], "1,5": ["b", "P"], "1,6": ["b", "P"], "1,7": ["b", "P"],
+        "2,2": ["b", "N"],
+        "3,4": ["b", "P"],
+        "4,2": ["w", "B"], "4,4": ["w", "P"],
+        "5,5": ["w", "N"],
+        "6,0": ["w", "P"], "6,1": ["w", "P"], "6,2": ["w", "P"], "6,3": ["w", "P"], "6,5": ["w", "P"], "6,6": ["w", "P"], "6,7": ["w", "P"],
+        "7,0": ["w", "R"], "7,1": ["w", "N"], "7,2": ["w", "B"], "7,3": ["w", "Q"], "7,4": ["w", "K"], "7,7": ["w", "R"],
+      };
+
+      function renderLobbyPreview() {
+        if (!preview) return;
+        preview.innerHTML = "";
         const frag = document.createDocumentFragment();
+        const Pieces = window.VaibhavPieces;
         for (let r = 0; r < 8; r += 1) {
           for (let c = 0; c < 8; c += 1) {
             const sq = document.createElement("div");
             const isDark = (r + c) % 2 === 1;
             const isHi = (r === 6 && c === 4) || (r === 4 && c === 4);
             sq.className = `lobby-preview-sq${isDark ? " dark" : ""}${isHi ? " hi" : ""}`;
+            const piece = samplePieces[`${r},${c}`];
+            if (piece && Pieces && typeof Pieces.renderChessPiece === "function") {
+              sq.innerHTML = Pieces.renderChessPiece(piece[0], piece[1]);
+            }
             frag.appendChild(sq);
           }
         }
         preview.appendChild(frag);
       }
+
+      if (window.VaibhavTheme && typeof window.VaibhavTheme.refreshPopover === "function") {
+        window.VaibhavTheme.refreshPopover();
+      }
+      renderLobbyPreview();
+      document.addEventListener("vaibhav:piece-theme-change", (e) => {
+        if (!e.detail || e.detail.gameId === "chess") renderLobbyPreview();
+      });
 
       if (window.VaibhavHistoryUI) {
         window.VaibhavHistoryUI.initArcadeHub();
