@@ -57,8 +57,8 @@
   aspect-ratio: 1 / 1;
   margin: 0 auto;
   display: grid;
-  background: linear-gradient(135deg, #e0b965 0%, #cfa149 100%);
-  border: 3px solid #7d5c24;
+  background: linear-gradient(135deg, var(--go-board-top) 0%, var(--go-board-bot) 100%);
+  border: 3px solid var(--board-border);
   border-radius: 3px;
   padding: 12px;
   box-shadow: var(--shadow-board);
@@ -130,7 +130,8 @@
 .go-pt::after {
   content: "";
   position: absolute;
-  background: rgba(32, 22, 7, 0.72);
+  background: var(--go-grid);
+  opacity: 0.8;
   pointer-events: none;
   z-index: 0;
 }
@@ -174,7 +175,7 @@
   min-width: 4px;
   min-height: 4px;
   border-radius: 50%;
-  background: #2b1d09;
+  background: var(--go-grid);
   z-index: 1;
   pointer-events: none;
 }
@@ -187,16 +188,59 @@
   border-radius: 50%;
   pointer-events: none;
   box-shadow: 1px 2px 4px rgba(0, 0, 0, 0.48);
+  display: grid;
+  place-items: center;
+  font-family: ui-sans-serif, system-ui, sans-serif;
+  font-size: clamp(0.62rem, 1.8vw, 1.05rem);
+  font-weight: 900;
+  line-height: 1;
 }
 
 .go-stone.b {
   background: radial-gradient(circle at 32% 28%, #5b5b5b 0%, #1a1a1a 55%, #060606 100%);
   border: 1px solid #000000;
+  color: #f8fafc;
 }
 
 .go-stone.w {
   background: radial-gradient(circle at 32% 28%, #ffffff 0%, #f0eee9 62%, #c9c4bb 100%);
   border: 1px solid #8f8a81;
+  color: #161512;
+}
+
+/* Go stone theme variants */
+.go-board[data-piece-theme="flat"] .go-stone {
+  box-shadow: none;
+}
+
+.go-board[data-piece-theme="flat"] .go-stone.b {
+  background: #171717;
+  border: 1.5px solid #0a0a0a;
+}
+
+.go-board[data-piece-theme="flat"] .go-stone.w {
+  background: #f8f8f5;
+  border: 1.5px solid #404040;
+}
+
+.go-board[data-piece-theme="jade"] .go-stone.b {
+  background: radial-gradient(circle at 32% 28%, #3b8d7a 0%, #164f43 58%, #07221c 100%);
+  border: 1px solid #041713;
+}
+
+.go-board[data-piece-theme="jade"] .go-stone.w {
+  background: radial-gradient(circle at 32% 28%, #fffdf5 0%, #ece4d0 65%, #c7b99a 100%);
+  border: 1px solid #8f8166;
+}
+
+.go-board[data-piece-theme="contrast"] .go-stone.b {
+  background: #0f172a;
+  border: 2.5px solid #f8fafc;
+}
+
+.go-board[data-piece-theme="contrast"] .go-stone.w {
+  background: #fefce8;
+  border: 2.5px solid #0f172a;
 }
 
 .go-stone.dead {
@@ -219,6 +263,13 @@
 
 .go-pt.has-w .go-last-dot {
   border: 2px solid #161512;
+}
+
+.go-board[data-piece-theme="letter"] .go-last-dot {
+  width: 88%;
+  height: 88%;
+  border-color: var(--accent) !important;
+  border-width: 2.5px;
 }
 
 .go-terr-mark {

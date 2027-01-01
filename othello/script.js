@@ -86,8 +86,15 @@
     BoardNav.attachBoardKeyboardNav(boardEl, { getSize: () => 8 });
   }
 
+  const Sounds = window.VaibhavSounds || null;
+  const Pieces = window.VaibhavPieces || null;
+
   function playDiscSound(flipsCount = 0) {
     if (!soundEnabled) return;
+    if (Sounds) {
+      Sounds.play("flip", { flips: flipsCount });
+      return;
+    }
     try {
       audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
       if (audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
@@ -110,7 +117,11 @@
   function syncSoundIcon() {
     soundToggleBtn.setAttribute("aria-pressed", String(soundEnabled));
     soundToggleBtn.title = soundEnabled ? "Sound On" : "Sound Off";
-    soundIconEl.textContent = soundEnabled ? "🔊" : "🔇";
+    if (Sounds && typeof Sounds.svgSpeakerIcon === "function") {
+      soundIconEl.innerHTML = Sounds.svgSpeakerIcon(soundEnabled);
+    } else {
+      soundIconEl.textContent = soundEnabled ? "Sound" : "Muted";
+    }
   }
 
   function savePrefs() {
@@ -288,6 +299,9 @@
         if (piece) {
           const disc = document.createElement("span");
           disc.className = `othello-disc ${piece}`;
+          const pt = Pieces ? Pieces.getPieceTheme(GAME_ID) : "classic";
+          if (pt === "letter") disc.textContent = piece === "b" ? "B" : "W";
+          else if (pt === "contrast") disc.textContent = piece === "b" ? "●" : "◆";
           if (!frame && (sq === lastMove || flippedSet.has(sq))) {
             disc.classList.add("flip-in");
           }
@@ -308,6 +322,7 @@
       frag.appendChild(rowEl);
     }
 
+    boardEl.dataset.pieceTheme = Pieces ? Pieces.getPieceTheme(GAME_ID) : "classic";
     boardEl.innerHTML = "";
     boardEl.appendChild(frag);
     renderStrips(board);
@@ -513,6 +528,7 @@
     game.isOver = true;
     game.winner = Engine.opponent(resignedBy);
     game.endReason = "resignation";
+    if (soundEnabled && Sounds) Sounds.play("resign");
     recordIfFinished();
     renderAll();
   }
@@ -727,4 +743,11 @@
     }
     maybeScheduleAi();
   }
+
+  document.addEventListener("vaibhav:piece-theme-change", (e) => {
+    if (!e.detail || e.detail.gameId === GAME_ID) {
+      if (activeReplay) activeReplay.emitCurrent();
+      else renderBoard();
+    }
+  });
 })();

@@ -93,8 +93,16 @@
     BoardNav.attachBoardKeyboardNav(boardEl, { getSize: () => game.size });
   }
 
-  function playStoneSound(captures = 0) {
+  const Sounds = window.VaibhavSounds || null;
+  const Pieces = window.VaibhavPieces || null;
+
+  function playStoneSound(captures = 0, kind = null) {
     if (!soundEnabled) return;
+    if (Sounds) {
+      if (kind) Sounds.play(kind);
+      else Sounds.play(captures > 0 ? "capture" : "move");
+      return;
+    }
     try {
       audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
       if (audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
@@ -117,7 +125,11 @@
   function syncSoundIcon() {
     soundToggleBtn.setAttribute("aria-pressed", String(soundEnabled));
     soundToggleBtn.title = soundEnabled ? "Sound On" : "Sound Off";
-    soundIconEl.textContent = soundEnabled ? "🔊" : "🔇";
+    if (Sounds && typeof Sounds.svgSpeakerIcon === "function") {
+      soundIconEl.innerHTML = Sounds.svgSpeakerIcon(soundEnabled);
+    } else {
+      soundIconEl.textContent = soundEnabled ? "Sound" : "Muted";
+    }
   }
 
   function variantId() {
@@ -336,6 +348,8 @@
         if (stone) {
           const stEl = document.createElement("span");
           stEl.className = `go-stone ${stone}${deadSet.has(sq) ? " dead" : ""}`;
+          const pt = Pieces ? Pieces.getPieceTheme(GAME_ID) : "classic";
+          if (pt === "letter") stEl.textContent = stone === "b" ? "B" : "W";
           btn.appendChild(stEl);
           if (sq === lastMove) {
             const lm = document.createElement("span");
@@ -383,6 +397,7 @@
       }
     }
 
+    boardEl.dataset.pieceTheme = Pieces ? Pieces.getPieceTheme(GAME_ID) : "classic";
     boardEl.innerHTML = "";
     boardEl.appendChild(frag);
     renderStrips(caps);
@@ -539,6 +554,7 @@
     if (resignConfirm) resignConfirm.reset();
     const rec = Engine.passTurn(game, true);
     if (!rec) return;
+    playStoneSound(0, "pass");
     if (game.phase === "scoring") {
       if (matchClock) matchClock.stop();
       showHint("Two consecutive passes — mark any dead groups, then confirm score.");
@@ -597,6 +613,7 @@
     game.winner = Engine.opponent(resignedBy);
     game.endReason = "resignation";
     game.score = null;
+    playStoneSound(0, "resign");
     recordIfFinished();
     renderAll();
   }
@@ -836,4 +853,11 @@
     }
     maybeScheduleAi();
   }
+
+  document.addEventListener("vaibhav:piece-theme-change", (e) => {
+    if (!e.detail || e.detail.gameId === GAME_ID) {
+      if (activeReplay) activeReplay.emitCurrent();
+      else renderBoard();
+    }
+  });
 })();

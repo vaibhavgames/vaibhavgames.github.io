@@ -61,7 +61,11 @@
   let difficulty = Storage ? Storage.normalizeDifficulty(prefs.difficulty, "4") : "4";
   let humanColor = prefs.humanColor === "w" ? "w" : "b";
   let timeControl = ClockMod ? ClockMod.normalizeTimeControl(prefs.timeControl || "off") : "off";
-  let pieceSet = prefs.pieceSet === "kanji" ? "kanji" : "english";
+  const Sounds = window.VaibhavSounds || null;
+  const Pieces = window.VaibhavPieces || null;
+  let pieceSet = Pieces
+    ? Pieces.getPieceTheme(GAME_ID)
+    : (prefs.pieceSet === "kanji" ? "kanji" : "english");
   let soundEnabled = Storage ? Storage.isSoundEnabled() : true;
   let flipped = mode === "ai" && humanColor === "w";
 
@@ -129,8 +133,16 @@
     });
   }
 
-  function playKomaSound(isCapture = false) {
+  function playKomaSound(isCapture = false, kind = null) {
     if (!soundEnabled) return;
+    if (Sounds) {
+      if (kind) {
+        Sounds.play(kind);
+      } else {
+        Sounds.play(isCapture ? "capture" : "drop");
+      }
+      return;
+    }
     try {
       audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
       if (audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
@@ -153,7 +165,11 @@
   function syncSoundIcon() {
     soundToggleBtn.setAttribute("aria-pressed", String(soundEnabled));
     soundToggleBtn.title = soundEnabled ? "Sound On" : "Sound Off";
-    soundIconEl.textContent = soundEnabled ? "🔊" : "🔇";
+    if (Sounds && typeof Sounds.svgSpeakerIcon === "function") {
+      soundIconEl.innerHTML = Sounds.svgSpeakerIcon(soundEnabled);
+    } else {
+      soundIconEl.textContent = soundEnabled ? "Sound" : "Muted";
+    }
   }
 
   function savePrefs() {
@@ -230,7 +246,10 @@
       b.disabled = locked;
     });
     pieceBtns.forEach((b) => {
-      const active = b.dataset.pieces === pieceSet;
+      const target = b.dataset.pieces;
+      const active = target === "kanji"
+        ? (pieceSet === "kanji" || pieceSet === "kanji2")
+        : target === pieceSet;
       b.classList.toggle("active", active);
       b.setAttribute("aria-pressed", String(active));
     });
@@ -314,13 +333,13 @@
       const isSelected = interactive && selectedHandType === type && color === game.turn;
       if (isSelected) btn.classList.add("selected");
       btn.disabled = !interactive || color !== game.turn;
-      btn.innerHTML = pieceSet === "kanji"
-        ? `${Engine.KANJI[type]} <span>${type}</span>${
-            counts.get(type) > 1 ? `<span class="hand-count">${counts.get(type)}</span>` : ""
-          }`
-        : `<span>${type}</span>${
-            counts.get(type) > 1 ? `<span class="hand-count">${counts.get(type)}</span>` : ""
-          }`;
+      const handLabel = Pieces
+        ? Pieces.renderShogiLabel({ type, promoted: false, color }, pieceSet)
+        : { main: pieceSet === "kanji" ? Engine.KANJI[type] : type, sub: pieceSet === "kanji" ? type : "", isIntl: pieceSet !== "kanji" };
+      const countHtml = counts.get(type) > 1 ? `<span class="hand-count">${counts.get(type)}</span>` : "";
+      btn.innerHTML = handLabel.isIntl
+        ? `<span>${handLabel.main}</span>${countHtml}`
+        : `${handLabel.main} <span>${type}</span>${countHtml}`;
       btn.setAttribute("aria-label", `Drop ${Engine.PIECE_NAMES[type]} (${counts.get(type)})`);
       if (!btn.disabled) {
         btn.addEventListener("click", () => {
@@ -400,17 +419,31 @@
 
         if (piece) {
           const isBottomFacing = flipped ? piece.color === "w" : piece.color === "b";
-          const isIntl = pieceSet !== "kanji";
           const key = piece.promoted ? `+${piece.type}` : piece.type;
+          const info = Pieces
+            ? Pieces.renderShogiLabel(piece, pieceSet)
+            : {
+                main: pieceSet === "kanji" ? Engine.pieceKanji(piece) : key,
+                sub: pieceSet === "kanji" ? key : (ENGLISH_SHORT[key] || ""),
+                isIntl: pieceSet !== "kanji",
+              };
           const koma = document.createElement("span");
-          koma.className = `koma${isBottomFacing ? "" : " gote"}${piece.promoted ? " promo" : ""}${isIntl ? " intl" : ""}`;
+          koma.className = `koma${isBottomFacing ? "" : " gote"}${piece.promoted ? " promo" : ""}${info.isIntl ? " intl" : ""}${info.twoChar ? " two-char" : ""}`;
+          if (info.arrows && Pieces && typeof Pieces.renderShogiMoveDotsSvg === "function") {
+            const arrowWrap = document.createElement("span");
+            arrowWrap.innerHTML = Pieces.renderShogiMoveDotsSvg(info.arrows);
+            if (arrowWrap.firstChild) koma.appendChild(arrowWrap.firstChild);
+          }
           const mainLabel = document.createElement("span");
           mainLabel.className = "koma-kanji";
-          mainLabel.textContent = isIntl ? key : Engine.pieceKanji(piece);
-          const sub = document.createElement("span");
-          sub.className = "koma-sub";
-          sub.textContent = isIntl ? (ENGLISH_SHORT[key] || "") : key;
-          koma.append(mainLabel, sub);
+          mainLabel.textContent = info.main;
+          koma.appendChild(mainLabel);
+          if (info.sub) {
+            const sub = document.createElement("span");
+            sub.className = "koma-sub";
+            sub.textContent = info.sub;
+            koma.appendChild(sub);
+          }
           btn.appendChild(koma);
         }
 
@@ -443,6 +476,7 @@
       }
     }
 
+    boardEl.dataset.pieceTheme = pieceSet;
     boardEl.innerHTML = "";
     boardEl.appendChild(frag);
     renderStrips();
@@ -521,7 +555,18 @@
     if (matchClock && matchClock.isEnabled() && !matchClock.flush()) return;
     const rec = Engine.makeMove(game, move, true);
     if (!rec) return;
-    playKomaSound(Boolean(move.captured));
+    playKomaSound(
+      Boolean(move.captured),
+      game.isOver
+        ? (game.winner ? "win" : "draw")
+        : game.inCheck
+          ? "check"
+          : move.promote
+            ? "promote"
+            : move.captured
+              ? "capture"
+              : "drop"
+    );
     legalMovesCache = Engine.getLegalMoves(game);
     if (game.isOver) {
       if (matchClock) matchClock.stop();
@@ -551,7 +596,18 @@
       if (move) {
         const rec = Engine.makeMove(game, move, true);
         if (rec) {
-          playKomaSound(Boolean(move.captured));
+          playKomaSound(
+            Boolean(move.captured),
+            game.isOver
+              ? (game.winner ? "win" : "draw")
+              : game.inCheck
+                ? "check"
+                : move.promote
+                  ? "promote"
+                  : move.captured
+                    ? "capture"
+                    : "drop"
+          );
           legalMovesCache = Engine.getLegalMoves(game);
           if (game.isOver) {
             if (matchClock) matchClock.stop();
@@ -684,6 +740,7 @@
     game.isOver = true;
     game.winner = Engine.opponent(resignedBy);
     game.endReason = "resignation";
+    playKomaSound(false, "resign");
     recordIfFinished();
     renderAll();
   }
@@ -877,7 +934,8 @@
   }));
 
   pieceBtns.forEach((b) => b.addEventListener("click", () => {
-    pieceSet = b.dataset.pieces === "kanji" ? "kanji" : "english";
+    const next = b.dataset.pieces === "kanji" ? "kanji" : "english";
+    pieceSet = Pieces ? Pieces.setPieceTheme(GAME_ID, next) : next;
     savePrefs();
     renderControls();
     renderBoard();
@@ -986,4 +1044,13 @@
     }
     maybeScheduleAi();
   }
+
+  document.addEventListener("vaibhav:piece-theme-change", (e) => {
+    if (!e.detail || e.detail.gameId === GAME_ID) {
+      pieceSet = Pieces ? Pieces.getPieceTheme(GAME_ID) : pieceSet;
+      renderControls();
+      if (activeReplay) activeReplay.emitCurrent();
+      else renderBoard();
+    }
+  });
 })();
