@@ -35,37 +35,14 @@
     ? Storage.getPreferences(GAME_ID)
     : { mode: "ai", difficulty: "4", humanColor: "g", soundEnabled: true };
 
-  // Clean animal silhouettes (viewBox 0 0 32 32) using currentColor
-  function pieceIconSvg(type) {
-    const icons = {
-      // Elephant: large ears, curved trunk
-      E: `<svg viewBox="0 0 32 32" fill="currentColor" aria-hidden="true">
-            <path d="M8 9c-3 0-5 3-5 6.5S5 21 7.5 21c1 0 1.5-.5 1.5-1.5V12c0-1.5-.2-3-1-3zm16 0c-.8 0-1 1.5-1 3v7.5c0 1 .5 1.5 1.5 1.5C27 21 29 19 29 15.5S27 9 24 9z"/>
-            <path d="M10 10c0-3 2.5-5 6-5s6 2 6 5v7c0 2.5-1.5 4.5-3.5 5.2v4.3c0 1.6-1.2 2.5-2.5 2.5-1.5 0-2.5-1-2.5-2.5 0-.8.5-1.2 1.1-1.2s.9.4.9.9c0 .4.2.7.5.7s.5-.3.5-.8v-3.9C11.5 21.5 10 19.5 10 17v-7z"/>
-          </svg>`,
-      // Camel: double hump silhouette
-      M: `<svg viewBox="0 0 32 32" fill="currentColor" aria-hidden="true">
-            <path d="M5 24v-7c0-2 1.2-3.5 2.5-3.5.8 0 1.5.5 2.2 1.5.9-2.8 2.3-4.5 4.3-4.5 1.5 0 2.5 1.2 3.2 2.8.8-1.5 2-2.3 3.3-2.3 2 0 3.2 1.5 3.7 3.8l1.6-3.8c.4-1 1.3-1.5 2.2-1.5 1.2 0 2 .9 2 2 0 1-.6 1.8-1.6 2.1l-1.9 5.9V24h-2.5v-4.5h-2.5V24H18v-4.5h-4.5V24H11v-4.5H7.5V24H5z"/>
-          </svg>`,
-      // Horse: knight-style head
-      H: `<svg viewBox="0 0 32 32" fill="currentColor" aria-hidden="true">
-            <path d="M18 5l2 3.2c3.8 1.3 6 4.8 6 9.8v8H8v-3c0-3.5 2.5-5.5 5.2-6.8l1.3-.7-2.2-1.8c-1.8.8-3.8.5-4.8-.7-.6-.7-.4-1.8.4-2.4L13 7.5 14.5 5h3.5z"/>
-          </svg>`,
-      // Dog: side-profile hound head with floppy ear and sturdy muzzle
-      D: `<svg viewBox="0 0 32 32" fill="currentColor" aria-hidden="true">
-            <path d="M10.8 8.5C11.4 6 14 5 16.5 5.6c2 .5 3.3 2 3.8 4.4l.4 1 5 .3c1.6.1 2.5 1.2 2.5 2.7 0 2-1.4 3.5-3.6 3.6l-4.6.2c-.8 1.5-1.4 3.4-1.4 6.2 0 1-.4 1.8-1.2 1.8H8.6c-.7 0-1.1-.6-.9-1.4.4-1.5 1.2-2.6 2.3-3.4.9-2.2 1.2-4.8 1-8.2 0-1.7-.1-3.1-.2-4.3z"/>
-            <path d="M9.1 9.4C6.4 10.2 4.5 13 4.3 16.6c-.2 2.9 1 5 2.7 5.2 1.5.2 2.6-1.4 2.7-4.3.1-3-.1-5.8-.6-8.1z"/>
-          </svg>`,
-      // Cat: sitting cat silhouette with sharp ears and curved tail
-      C: `<svg viewBox="0 0 32 32" fill="currentColor" aria-hidden="true">
-            <path d="M7.5 4l2.7 3c.6-.2 1.2-.2 1.8 0L14.7 4l.6 4.5c.4.7.6 1.4.6 2.1 0 1.3-.6 2.4-1.6 3.1 1.7 2.4 2.6 5.6 2.7 9.3h3.4c1.6 0 2.6-1.2 2.7-3 .1-1.4-.4-2.5-1.4-3.3-.6-.5-.7-1.4-.1-2 .6-.6 1.5-.6 2.1 0 1.6 1.4 2.4 3.3 2.3 5.6-.2 3.3-2.3 5.5-5.5 5.5H17c0 .5-.2 1.2-.7 1.2H7.8c-.7 0-1.1-.6-1-1.4.3-4 .8-8 1.4-11.5C7 13.3 6.3 12 6.3 10.6c0-.8.2-1.5.6-2.1L7.5 4z"/>
-          </svg>`,
-      // Rabbit: tall upright ears
-      R: `<svg viewBox="0 0 32 32" fill="currentColor" aria-hidden="true">
-            <path d="M11.5 4c1.6 0 2.7 2.8 2.9 7.2.5-.1 1-.2 1.6-.2s1.1.1 1.6.2C17.8 6.8 18.9 4 20.5 4c1.5 0 2.5 2.3 2.5 5.6 0 2.2-.6 4-1.5 5 1.5 1.3 2.5 3.2 2.5 5.4 0 4-3.6 7-8 7s-8-3-8-7c0-2.2 1-4.1 2.5-5.4-.9-1-1.5-2.8-1.5-5C9 6.3 10 4 11.5 4z"/>
-          </svg>`,
-    };
-    return icons[type] || "";
+  const Sounds = window.VaibhavSounds || null;
+  const Pieces = window.VaibhavPieces || null;
+
+  function pieceIconSvg(type, color) {
+    if (Pieces && typeof Pieces.renderArimaaPiece === "function") {
+      return Pieces.renderArimaaPiece(type, color);
+    }
+    return "";
   }
 
   const state = {
@@ -235,6 +212,14 @@
 
   function playTone(freq, duration, type = "sine", delay = 0) {
     if (!state.soundEnabled) return;
+    if (Sounds) {
+      if (delay > 0 && freq <= 300) return; // paired resign/trap follow-up already played by event
+      if (freq <= 300) Sounds.play("trap");
+      else if (freq <= 355 && duration >= 0.12) Sounds.play("resign");
+      else if (freq >= 500) Sounds.play("pass");
+      else Sounds.play("step");
+      return;
+    }
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
     if (!AudioCtx) return;
     if (!state.audioCtx) state.audioCtx = new AudioCtx();
@@ -255,7 +240,12 @@
   }
 
   function playStepSound(record) {
+    if (!state.soundEnabled) return;
     const hadCapture = record && record.notations.some((n) => n.endsWith("x"));
+    if (Sounds) {
+      Sounds.play(hadCapture ? "trap" : "step");
+      return;
+    }
     if (hadCapture) {
       playTone(250, 0.12, "triangle", 0);
       playTone(190, 0.14, "triangle", 0.08);
@@ -265,6 +255,11 @@
   }
 
   function playWinSound() {
+    if (!state.soundEnabled) return;
+    if (Sounds) {
+      Sounds.play("win");
+      return;
+    }
     playTone(523.25, 0.12, "sine", 0);
     playTone(659.25, 0.12, "sine", 0.1);
     playTone(783.99, 0.24, "sine", 0.2);
@@ -648,6 +643,7 @@
       : computeArimaaHighlights();
 
     const focusedSq = BoardNav ? BoardNav.captureBoardFocus(boardEl) : null;
+    boardEl.dataset.pieceTheme = Pieces ? Pieces.getPieceTheme(GAME_ID) : "classic";
     boardEl.innerHTML = "";
 
     for (let visualRow = 0; visualRow < 8; visualRow += 1) {
@@ -709,7 +705,7 @@
           token.className = `piece-token ${piece.color === "g" ? "gold" : "silver"}${
             frozen ? " frozen" : ""
           }${movable ? " movable" : ""}`;
-          token.innerHTML = pieceIconSvg(piece.type);
+          token.innerHTML = pieceIconSvg(piece.type, piece.color);
 
           const strBadge = document.createElement("span");
           strBadge.className = "strength-badge";
@@ -1850,4 +1846,8 @@
   } else {
     restoreSavedOrStartNew();
   }
+
+  document.addEventListener("vaibhav:piece-theme-change", (e) => {
+    if (!e.detail || e.detail.gameId === GAME_ID) renderAll();
+  });
 })();

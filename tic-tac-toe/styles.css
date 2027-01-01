@@ -64,10 +64,10 @@
 
 .board-frame {
   width: 100%;
-  background: var(--surface);
-  border: 1px solid var(--border);
+  background: var(--ttt-line);
+  border: 2px solid var(--board-border);
   border-radius: var(--radius);
-  padding: 8px;
+  padding: 6px;
   box-shadow: var(--shadow-board);
 }
 
@@ -82,23 +82,43 @@
 
 .cell {
   position: relative;
-  border: 1px solid var(--border);
+  border: none;
   border-radius: 2px;
-  background: var(--surface-deep);
+  background: var(--ttt-cell);
   cursor: pointer;
   display: grid;
   place-items: center;
   font-size: clamp(2.6rem, 11vw, 4rem);
-  font-weight: 700;
+  font-weight: 800;
   line-height: 1;
-  padding: 0;
+  padding: 12%;
   color: var(--text-strong);
-  transition: background var(--transition), border-color var(--transition);
+  transition: background var(--transition), transform 120ms ease, filter var(--transition);
+}
+
+.cell svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.ttt-letter-glyph {
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: clamp(2.8rem, 12vw, 4.4rem);
+  font-weight: 900;
+  line-height: 1;
+}
+
+.board[data-piece-theme="neon"] .cell.x svg {
+  filter: drop-shadow(0 0 6px rgba(54, 146, 231, 0.72));
+}
+
+.board[data-piece-theme="neon"] .cell.o svg {
+  filter: drop-shadow(0 0 6px rgba(214, 69, 69, 0.72));
 }
 
 .cell:hover:not(:disabled):not([aria-disabled="true"]) {
-  background: var(--surface-elevated);
-  border-color: var(--text-dim);
+  filter: brightness(0.95);
 }
 
 .board[data-turn="X"] .cell:empty:hover:not(:disabled):not([aria-disabled="true"])::after {
@@ -125,16 +145,24 @@
 
 .cell.x,
 .mark-x {
-  color: var(--x-color);
+  color: #1659a3;
 }
 
 .cell.o,
 .mark-o {
-  color: var(--o-color);
+  color: #b82929;
+}
+
+html[data-board-theme="obsidian"] .cell.x {
+  color: #5caeff;
+}
+
+html[data-board-theme="obsidian"] .cell.o {
+  color: #ff6b6b;
 }
 
 .cell.replay-last {
-  box-shadow: inset 0 0 0 2px #9bc700;
+  box-shadow: inset 0 0 0 3px #9bc700;
 }
 
 .cell.placed {
@@ -142,14 +170,20 @@
 }
 
 .cell.win {
-  background: var(--win-bg);
-  border-color: var(--win-border);
+  box-shadow: inset 0 0 0 4px var(--win-border);
+  filter: brightness(1.04);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cell.placed {
+    animation: none;
+  }
 }
 
 @keyframes pop-in {
   0% {
-    transform: scale(0.8);
-    opacity: 0.4;
+    transform: scale(0.84);
+    opacity: 0.5;
   }
   100% {
     transform: scale(1);

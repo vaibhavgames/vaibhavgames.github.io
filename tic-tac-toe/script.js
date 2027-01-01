@@ -493,22 +493,45 @@ if (typeof document !== "undefined") {
     osc.stop(startTime + duration);
   }
 
+  const Sounds = window.VaibhavSounds || null;
+  const Pieces = window.VaibhavPieces || null;
+
   function playMoveSound(mark) {
+    if (!state.soundEnabled) return;
+    if (Sounds) {
+      Sounds.play(mark === "X" ? "move" : "step");
+      return;
+    }
     playTone(mark === "X" ? 520 : 410, 0.09, "triangle");
   }
 
   function playWinSound() {
+    if (!state.soundEnabled) return;
+    if (Sounds) {
+      Sounds.play("win");
+      return;
+    }
     playTone(523.25, 0.12, "sine", 0);
     playTone(659.25, 0.12, "sine", 0.1);
     playTone(783.99, 0.22, "sine", 0.2);
   }
 
   function playDrawSound() {
+    if (!state.soundEnabled) return;
+    if (Sounds) {
+      Sounds.play("draw");
+      return;
+    }
     playTone(330, 0.12, "sine", 0);
     playTone(293.66, 0.18, "sine", 0.12);
   }
 
   function playResignSound() {
+    if (!state.soundEnabled) return;
+    if (Sounds) {
+      Sounds.play("resign");
+      return;
+    }
     playTone(349.23, 0.14, "sine", 0);
     playTone(293.66, 0.2, "sine", 0.12);
   }
@@ -698,14 +721,20 @@ if (typeof document !== "undefined") {
       !state.isAiThinking &&
       (state.mode === "pvp" || state.currentTurn === state.humanSymbol);
 
+    const tttTheme = Pieces ? Pieces.getPieceTheme("tic-tac-toe") : "classic";
     boardEl.dataset.turn = canHumanAct ? state.currentTurn : "";
+    boardEl.dataset.pieceTheme = tttTheme;
 
     cells.forEach((cell, index) => {
       const value = board[index];
       const row = Math.floor(index / 3) + 1;
       const col = (index % 3) + 1;
 
-      cell.textContent = value ?? "";
+      if (value && Pieces && typeof Pieces.renderTicTacToeMark === "function") {
+        cell.innerHTML = Pieces.renderTicTacToeMark(value, tttTheme);
+      } else {
+        cell.textContent = value ?? "";
+      }
       cell.classList.remove("x", "o", "win", "replay-last");
       if (value) {
         cell.classList.add(value.toLowerCase());
@@ -1180,6 +1209,10 @@ if (typeof document !== "undefined") {
   } else {
     restoreSavedOrStartNew();
   }
+
+  document.addEventListener("vaibhav:piece-theme-change", (e) => {
+    if (!e.detail || e.detail.gameId === GAME_ID) renderBoard(state.winLine);
+  });
 }
 
 if (typeof module !== "undefined" && module.exports) {

@@ -37,27 +37,14 @@
     : { variant: "international", mode: "ai", difficulty: "4", humanColor: "w", soundEnabled: true };
   const initialVariant = "international";
 
+  const Sounds = window.VaibhavSounds || null;
+  const Pieces = window.VaibhavPieces || null;
+
   function pieceSvg(color, isKing) {
-    const isWhite = color === "w";
-    const outer = isWhite ? "#f8fafc" : "#1e293b";
-    const mid = isWhite ? "#e2e8f0" : "#334155";
-    const rim = isWhite ? "#64748b" : "#94a3b8";
-    const groove = isWhite ? "#cbd5e1" : "#0f172a";
-
-    const crown = isKing
-      ? `<path d="M13 28.5h19l2-10-5.8 4.2L22.5 14l-5.7 8.7L11 18.5l2 10z"
-               fill="#fbbf24" stroke="#78350f" stroke-width="1.5" stroke-linejoin="round"/>
-         <rect x="13" y="29.5" width="19" height="2.6" rx="1.2"
-               fill="#f59e0b" stroke="#78350f" stroke-width="1.2"/>`
-      : "";
-
-    return `<svg viewBox="0 0 45 45" aria-hidden="true">
-      <circle cx="22.5" cy="23.5" r="17" fill="rgba(2,6,23,0.45)"/>
-      <circle cx="22.5" cy="22.5" r="17" fill="${outer}" stroke="${rim}" stroke-width="1.8"/>
-      <circle cx="22.5" cy="22.5" r="13.2" fill="${mid}" stroke="${groove}" stroke-width="1.4"/>
-      <circle cx="22.5" cy="22.5" r="9.4" fill="${outer}" stroke="${groove}" stroke-width="1.2"/>
-      ${crown}
-    </svg>`;
+    if (Pieces && typeof Pieces.renderDraughtsPiece === "function") {
+      return Pieces.renderDraughtsPiece(color, isKing);
+    }
+    return "";
   }
 
   const state = {
@@ -279,6 +266,13 @@
 
   function playTone(freq, duration, type = "sine", delay = 0) {
     if (!state.soundEnabled) return;
+    if (Sounds) {
+      if (delay > 0) return; // avoid double-triggering paired legacy tones
+      if (freq <= 280) Sounds.play("capture");
+      else if (freq <= 355 && duration >= 0.12) Sounds.play("resign");
+      else Sounds.play("move");
+      return;
+    }
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
     if (!AudioCtx) return;
     if (!state.audioCtx) state.audioCtx = new AudioCtx();
@@ -300,6 +294,27 @@
   }
 
   function playSoundForMove(entry) {
+    if (!state.soundEnabled) return;
+    if (Sounds) {
+      if (state.game.status === "win") {
+        Sounds.play("win");
+        return;
+      }
+      if (state.game.status !== "playing") {
+        Sounds.play("draw");
+        return;
+      }
+      if (entry.move.promotes) {
+        Sounds.play("promote");
+        return;
+      }
+      if (entry.move.captures.length > 0) {
+        Sounds.play("capture");
+        return;
+      }
+      Sounds.play("move");
+      return;
+    }
     if (state.game.status === "win") {
       playTone(523.25, 0.12, "sine", 0);
       playTone(659.25, 0.12, "sine", 0.1);
@@ -743,6 +758,7 @@
     }
 
     const focusedSq = BoardNav ? BoardNav.captureBoardFocus(boardEl) : null;
+    boardEl.dataset.pieceTheme = Pieces ? Pieces.getPieceTheme(GAME_ID) : "classic";
     boardEl.innerHTML = "";
 
     for (let visualRow = 0; visualRow < size; visualRow += 1) {
@@ -1611,4 +1627,8 @@
   } else {
     restoreSavedOrStartNew();
   }
+
+  document.addEventListener("vaibhav:piece-theme-change", (e) => {
+    if (!e.detail || e.detail.gameId === GAME_ID) renderAll();
+  });
 })();
