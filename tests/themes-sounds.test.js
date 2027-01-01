@@ -180,3 +180,112 @@ test("VaibhavSounds respects global mute, supports force preview, and synthesize
     }
   }
 });
+
+test("VaibhavPieces defines >=5 themes including letter for all 8 games and defaults", () => {
+  setupGlobals({ audio: false });
+  const Pieces = require("../pieces.js");
+  const expectedGames = [
+    "chess",
+    "arimaa",
+    "draughts",
+    "shogi",
+    "othello",
+    "connect-four",
+    "go",
+    "tic-tac-toe",
+  ];
+
+  for (const gameId of expectedGames) {
+    const sets = Pieces.getSets(gameId);
+    assert.ok(Array.isArray(sets) && sets.length >= 5, `${gameId} should have >=5 sets`);
+    assert.ok(sets.some((s) => s.id === "letter"), `${gameId} should include letter set`);
+  }
+
+  assert.equal(Pieces.getPieceTheme("chess"), "cburnett");
+  assert.equal(Pieces.getPieceTheme("shogi"), "english");
+  assert.equal(Pieces.getPieceTheme("arimaa"), "classic");
+  assert.equal(Pieces.getPieceTheme("draughts"), "classic");
+  assert.equal(Pieces.getPieceTheme("othello"), "classic");
+  assert.equal(Pieces.getPieceTheme("connect-four"), "classic");
+  assert.equal(Pieces.getPieceTheme("go"), "classic");
+  assert.equal(Pieces.getPieceTheme("tic-tac-toe"), "classic");
+
+  assert.equal(Pieces.setPieceTheme("chess", "invalid-theme"), "cburnett");
+  assert.equal(Pieces.setPieceTheme("chess", "letter"), "letter");
+  assert.equal(Pieces.getPieceTheme("chess"), "letter");
+  assert.equal(JSON.parse(globalThis.localStorage.getItem(Pieces.STORAGE_KEY)).chess, "letter");
+});
+
+test("VaibhavPieces migrates Shogi kanji once and mirrors exact 5-value IDs", () => {
+  const { Storage } = setupGlobals({ audio: false });
+  Storage.savePreferences("shogi", { pieceSet: "kanji" });
+  const Pieces = require("../pieces.js");
+
+  // One-time migration preserves existing user's kanji preference
+  assert.equal(Pieces.getPieceTheme("shogi"), "kanji");
+
+  // Setting kanji2 mirrors to Storage and persists in piece_themes
+  assert.equal(Pieces.setPieceTheme("shogi", "kanji2"), "kanji2");
+  assert.equal(Pieces.getPieceTheme("shogi"), "kanji2");
+  assert.equal(Storage.getPreferences("shogi").pieceSet, "kanji2");
+
+  // Setting letter and symbol also mirror cleanly
+  assert.equal(Pieces.setPieceTheme("shogi", "symbol"), "symbol");
+  assert.equal(Storage.getPreferences("shogi").pieceSet, "symbol");
+});
+
+test("VaibhavPieces renders valid output and letter labels for every theme and game", () => {
+  setupGlobals({ audio: false });
+  const Pieces = require("../pieces.js");
+
+  for (const s of Pieces.getSets("chess")) {
+    const out = Pieces.renderChessPiece("w", "K", s.id);
+    assert.ok(out.length > 20, `chess/${s.id} should render`);
+    if (s.id === "letter") assert.match(out, />K</);
+    assert.ok(Pieces.getPreviewHtml("chess", s.id).length > 10);
+  }
+
+  for (const s of Pieces.getSets("arimaa")) {
+    const out = Pieces.renderArimaaPiece("E", "g", s.id);
+    assert.ok(out.length > 10, `arimaa/${s.id} should render`);
+    if (s.id === "letter") assert.match(out, />E</);
+    assert.ok(Pieces.getPreviewHtml("arimaa", s.id).length > 10);
+  }
+
+  for (const s of Pieces.getSets("draughts")) {
+    const man = Pieces.renderDraughtsPiece("w", false, s.id);
+    const king = Pieces.renderDraughtsPiece("b", true, s.id);
+    assert.ok(man.length > 20 && king.length > 20, `draughts/${s.id} should render`);
+    if (s.id === "letter") {
+      assert.match(man, />M</);
+      assert.match(king, />K</);
+    }
+    assert.ok(Pieces.getPreviewHtml("draughts", s.id).length > 10);
+  }
+
+  for (const s of Pieces.getSets("shogi")) {
+    const lbl = Pieces.renderShogiLabel({ type: "R", promoted: false, color: "b" }, s.id);
+    assert.ok(lbl && typeof lbl.main === "string" && lbl.main.length > 0, `shogi/${s.id} main label`);
+    if (s.id === "letter") assert.equal(lbl.main, "R");
+    if (s.id === "kanji2") assert.equal(lbl.main, "飛車");
+    if (s.id === "symbol") assert.ok(Array.isArray(lbl.arrows) && lbl.arrows.length > 0);
+    assert.ok(Pieces.getPreviewHtml("shogi", s.id).length > 10);
+  }
+
+  for (const s of Pieces.getSets("tic-tac-toe")) {
+    const xOut = Pieces.renderTicTacToeMark("X", s.id);
+    const oOut = Pieces.renderTicTacToeMark("O", s.id);
+    assert.ok(xOut.length > 10 && oOut.length > 10, `ttt/${s.id} should render`);
+    if (s.id === "letter") {
+      assert.match(xOut, />X</);
+      assert.match(oOut, />O</);
+    }
+    assert.ok(Pieces.getPreviewHtml("tic-tac-toe", s.id).length > 10);
+  }
+
+  for (const gameId of ["othello", "connect-four", "go"]) {
+    for (const s of Pieces.getSets(gameId)) {
+      assert.ok(Pieces.getPreviewHtml(gameId, s.id).length > 10, `${gameId}/${s.id} preview`);
+    }
+  }
+});
